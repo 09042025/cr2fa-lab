@@ -2,7 +2,7 @@
 import { useState } from "react";
 
 const BASE = "https://meet.jit.si/";
-const link = (room: string, name: string) => `${BASE}${room}#userInfo.displayName=${encodeURIComponent(JSON.stringify(name))}&config.prejoinPageEnabled=false`;
+const link = (room: string, name: string) => `${BASE}${room}#userInfo.displayName=${encodeURIComponent(JSON.stringify(name))}`;
 const randomRoom = () => "NizaPrivada" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(36).padStart(2, "0")).join("").slice(0, 14);
 
 /** Lounge: sala de voz/vídeo com compartilhamento de tela entre membros Premium (Jitsi Meet, abre em nova aba). */
@@ -37,7 +37,7 @@ export function Lounge({ room, name }: { room: string; name: string }) {
 
       <ul className="space-y-1 text-xs text-muted">
         <li>• Para compartilhar a tela, use o botão <strong className="text-white">Compartilhar tela</strong> dentro da chamada (no celular, depende do navegador).</li>
-        <li>• Permita o uso do microfone quando o navegador pedir.</li>
+        <li>• Permita o uso da <strong className="text-white">câmera e do microfone</strong> quando o navegador pedir. Se a câmera aparecer como “Permissão não concedida”, clique no ícone de câmera/cadeado na barra de endereço e escolha Permitir. No Mac, confira também em Ajustes do Sistema → Privacidade e Segurança → Câmera se o seu navegador está ligado (depois feche e abra o navegador).</li>
         <li>• Respeite as regras da comunidade. Nada aqui é recomendação de investimento.</li>
       </ul>
     </div>
