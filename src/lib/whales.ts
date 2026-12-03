@@ -1,38 +1,64 @@
 import { cached, fetchJson, type Cached } from "./market";
-import { mergeWhales, parseBlockchair, parseWhaleAlert, type Whale } from "./whales-calc";
+import { mergeWhales, parseBlockchair, parseDormant, parseWhaleAlert, type Whale } from "./whales-calc";
 
 /**
  * Transferências grandes de cripto, buscadas online.
- * - Com a chave WHALE_ALERT_API_KEY (plano pago deles), usa a própria API da Whale Alert (várias redes, com nome das corretoras).
+ * - Com a chave WHALE_ALERT_API_KEY (plano pago deles), usa a própria API da Whale Alert.
  * - Sem chave, usa a API pública do Blockchair (Bitcoin e Ethereum), que não exige cadastro.
- * Os dados são guardados por 3 minutos para não estourar o limite das fontes.
+ *   Também procura moedas paradas há anos (como as da era Satoshi) que voltaram a se mexer.
+ * Os dados ficam guardados por 3 minutos para não estourar o limite das fontes.
  */
-export const MIN_USD = 100_000;
 const TTL = 180;
+const BC = "https://api.blockchair.com";
 
-async function viaWhaleAlert(key: string): Promise<Whale[]> {
-  const start = Math.floor(Date.now() / 1000) - 3600; // a API grátis/barata só olha a última hora
-  const raw = await fetchJson<unknown>(`https://api.whale-alert.io/v1/transactions?api_key=${encodeURIComponent(key)}&min_value=${MIN_USD}&start=${start}&limit=100`);
+export interface WhaleFeed { whales: Whale[]; source: string; errors: string[] }
+
+async function viaWhaleAlert(key: string, minUsd: number): Promise<Whale[]> {
+  const start = Math.floor(Date.now() / 1000) - 3600; // esta API só olha a última hora
+  const raw = await fetchJson<unknown>(`https://api.whale-alert.io/v1/transactions?api_key=${encodeURIComponent(key)}&min_value=${minUsd}&start=${start}&limit=100`);
   return parseWhaleAlert(raw);
 }
 
-async function viaBlockchair(): Promise<Whale[]> {
-  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString().slice(0, 19).replace("T", " ");
-  const q = (field: string) => encodeURIComponent(`time(${since}..),${field}(${MIN_USD}..)`);
-  const [btc, eth] = await Promise.allSettled([
-    fetchJson<unknown>(`https://api.blockchair.com/bitcoin/transactions?q=${q("output_total_usd")}&s=output_total_usd(desc)&limit=40`),
-    fetchJson<unknown>(`https://api.blockchair.com/ethereum/transactions?q=${q("value_usd")}&s=value_usd(desc)&limit=40`),
+const price = async (chain: "bitcoin" | "ethereum") => {
+  const r = await fetchJson<{ data?: { market_price_usd?: number } }>(`${BC}/${chain}/stats`);
+  const p = Number(r.data?.market_price_usd);
+  if (!(p > 0)) throw new Error(`sem preço de ${chain}`);
+  return p;
+};
+const stamp = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3600 * 1000).toISOString().slice(0, 19).replace("T", " ");
+
+async function viaBlockchair(minUsd: number): Promise<{ whales: Whale[]; errors: string[] }> {
+  const errors: string[] = [];
+  const run = async (nome: string, job: () => Promise<Whale[]>) => { try { return await job(); } catch (e) { errors.push(`${nome}: ${e instanceof Error ? e.message : "falhou"}`); return []; } };
+  const [btc, eth, dormant] = await Promise.all([
+    run("Bitcoin", async () => {
+      const p = await price("bitcoin");
+      const sats = Math.floor((minUsd / p) * 1e8);
+      const raw = await fetchJson<unknown>(`${BC}/bitcoin/transactions?q=${encodeURIComponent(`time(${stamp(48)}..),output_total(${sats}..)`)}&s=time(desc)&limit=100`);
+      return parseBlockchair(raw, "bitcoin", p);
+    }),
+    run("Ethereum", async () => {
+      const p = await price("ethereum");
+      const wei = BigInt(Math.floor(minUsd / p)) * 10n ** 18n;
+      const raw = await fetchJson<unknown>(`${BC}/ethereum/transactions?q=${encodeURIComponent(`time(${stamp(48)}..),value(${wei.toString()}..)`)}&s=time(desc)&limit=100`);
+      return parseBlockchair(raw, "ethereum", p);
+    }),
+    run("Moedas paradas", async () => {
+      const p = await price("bitcoin");
+      const sats = Math.floor((Math.min(minUsd, 1_000_000) / p) * 1e8);
+      const raw = await fetchJson<unknown>(`${BC}/bitcoin/outputs?q=${encodeURIComponent(`spending_time(${stamp(72)}..),lifespan(157788000..),value(${sats}..)`)}&s=spending_time(desc)&limit=100`);
+      return parseDormant(raw, p);
+    }),
   ]);
-  if (btc.status === "rejected" && eth.status === "rejected") throw btc.reason;
-  return mergeWhales(btc.status === "fulfilled" ? parseBlockchair(btc.value, "bitcoin") : [], eth.status === "fulfilled" ? parseBlockchair(eth.value, "ethereum") : []);
+  return { whales: mergeWhales(btc, eth, dormant), errors };
 }
 
-export interface WhaleFeed { whales: Whale[]; source: string }
-
-export async function getWhales(): Promise<Cached<WhaleFeed>> {
+export async function getWhales(minUsd: number): Promise<Cached<WhaleFeed>> {
   const key = process.env.WHALE_ALERT_API_KEY?.trim();
-  return cached<WhaleFeed>(key ? "whales:wa:v1" : "whales:bc:v1", TTL, async () => {
-    if (key) return { whales: mergeWhales(await viaWhaleAlert(key)), source: "Whale Alert" };
-    return { whales: await viaBlockchair(), source: "Blockchair (Bitcoin e Ethereum)" };
+  return cached<WhaleFeed>(`whales:${key ? "wa" : "bc"}:v3:${minUsd}`, TTL, async () => {
+    if (key) return { whales: mergeWhales(await viaWhaleAlert(key, minUsd)), source: "Whale Alert", errors: [] };
+    const r = await viaBlockchair(minUsd);
+    if (r.whales.length === 0 && r.errors.length === 3) throw new Error(r.errors[0]);
+    return { ...r, source: "Blockchair (Bitcoin e Ethereum)" };
   });
 }
