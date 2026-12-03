@@ -8,7 +8,7 @@ import { dateTime, usdCompact } from "@/lib/format";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Whale Alert" };
 
-const MINS = [100_000, 1_000_000, 5_000_000, 10_000_000];
+const MINS = [500_000, 1_000_000, 5_000_000, 10_000_000];
 const CHAINS = [{ id: "", label: "Todas" }, { id: "bitcoin", label: "Bitcoin" }, { id: "ethereum", label: "Ethereum" }, { id: "dormentes", label: "💤 Moedas paradas" }];
 
 export default async function WhalePage({ searchParams }: { searchParams: Promise<{ rede?: string; min?: string }> }) {
@@ -16,7 +16,7 @@ export default async function WhalePage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const min = MINS.includes(Number(sp.min)) ? Number(sp.min) : 1_000_000;
   const rede = CHAINS.some((c) => c.id === sp.rede) ? sp.rede! : "";
-  const res = await getWhales(min);
+  const res = await getWhales();
   const all = res.data?.whales ?? [];
   const rows = all
     .filter((w) => (rede === "dormentes" ? w.dormantYears !== undefined : !rede || w.chain === rede))
