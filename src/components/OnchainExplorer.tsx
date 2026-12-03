@@ -163,6 +163,19 @@ export function OnchainExplorer({ initial, isPro }: { initial: string[]; isPro: 
 
   const lines = useMemo<ChartLine[]>(() => {
     if (!data) return [];
+    // O valor realizado muda devagar, mas o preço muda a todo instante: com o preço ao vivo, o último ponto
+    // dos indicadores baseados em preço ÷ valor realizado (MVRV) é refeito, para não ficar parado no fechamento do dia anterior.
+    const pLast = data.price[data.n - 1];
+    const f = live && pLast && pLast > 0 ? live.usd / pLast : null;
+    const adjust = (id: string, values: (number | null)[]) => {
+      if (f === null || !["mvrv", "sth_mvrv", "lth_mvrv", "nupl"].includes(id)) return values;
+      const i = values.length - 1;
+      const v = values[i];
+      if (v === null || v === undefined) return values;
+      const out = values.slice();
+      out[i] = id === "nupl" ? (1 - (1 - v) / f) : v * f;
+      return out;
+    };
     const out: ChartLine[] = [];
     selected.forEach((id) => {
       const def = INDICATOR_BY_ID[id];
@@ -176,7 +189,7 @@ export function OnchainExplorer({ initial, isPro }: { initial: string[]; isPro: 
           color: def.lines[li]?.color ?? colorOf(id),
           dashed: !!def.lines[li]?.dashed,
           bars: !!def.bars,
-          values,
+          values: li === 0 ? adjust(id, values) : values,
           scale: def.scale,
           fmt: def.fmt,
           refs: li === 0 ? def.refs : undefined,
@@ -184,13 +197,13 @@ export function OnchainExplorer({ initial, isPro }: { initial: string[]; isPro: 
       });
     });
     return out;
-  }, [data, selected]);
+  }, [data, selected, live]);
 
   const last = data ? data.n - 1 : 0;
   const r = RANGES.find((x) => x.id === range)!;
   const [i0, i1] = zoom ?? [Number.isFinite(r.days) ? Math.max(0, last - r.days) : 0, last];
   const valueOf = (id: string): string => {
-    const arr = data?.series[id]?.[0];
+    const arr = lines.find((l) => l.key === `${id}:0`)?.values ?? data?.series[id]?.[0];
     const def = INDICATOR_BY_ID[id];
     if (!arr || !def) return "";
     // Sem o cursor no gráfico, mostra o último valor existente (o mesmo do topo do gráfico).
