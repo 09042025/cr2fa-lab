@@ -1,6 +1,6 @@
 import { cached, fetchJson, type Cached } from "./market";
 import { now } from "./db";
-import { alignSeries, parseCddRows, parseHolderRows, type DayValue, type RawOnchain } from "./onchain-calc";
+import { alignSeries, parseHolderRows, type DayValue, type RawOnchain } from "./onchain-calc";
 import { epochDay } from "./onchain-defs";
 
 /**
@@ -137,34 +137,4 @@ export async function getHolderPrices(): Promise<{ sth: Cached<DayValue[]>; lth:
     cached<DayValue[]>("bgeometrics:lth-realized-price:v1", HOLDER_TTL, holderLoader("lth", "lth-realized-price")),
   ]);
   return { sth, lth };
-}
-
-/* ---- Dias de moedas destruídos (CDD) por dia: Blockchain.com (gráfico "bitcoin-days-destroyed"), usado no CVDD ---- */
-
-const CDD_TTL = 12 * 3600;
-
-let cddLastError = "sem detalhe";
-
-export function getCdd(): Promise<Cached<DayValue[]>> {
-  return cached<DayValue[]>("blockchain-info:cdd:v1", CDD_TTL, async () => {
-    if (Date.now() < (cooldown.get("cdd") ?? 0)) throw new Error(`em espera depois de uma falha: ${cddLastError}`);
-    const urls = [
-      "https://api.blockchain.info/charts/bitcoin-days-destroyed?timespan=20years&sampled=false&format=json",
-      "https://blockchain.info/charts/bitcoin-days-destroyed?timespan=20years&sampled=false&format=json&cors=true",
-      "https://api.blockchain.info/charts/bitcoin-days-destroyed?timespan=all&sampled=false&metadata=false&cors=true&format=json",
-    ];
-    const errs: string[] = [];
-    for (const u of urls) {
-      try {
-        const rows = parseCddRows(await fetchJson<unknown>(u, {}, 40000));
-        if (rows.length < 4000) throw new Error(`só ${rows.length} dias de histórico`);
-        return rows;
-      } catch (e) {
-        errs.push(e instanceof Error ? e.message : String(e));
-      }
-    }
-    cooldown.set("cdd", Date.now() + HOLDER_COOLDOWN_MS);
-    cddLastError = [...new Set(errs)].join(" | ");
-    throw new Error(cddLastError);
-  });
 }

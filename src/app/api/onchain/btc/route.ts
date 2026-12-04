@@ -1,5 +1,5 @@
 import { getUser } from "@/lib/auth";
-import { getBtcOnchain, getCdd, getHolderPrices } from "@/lib/onchain";
+import { getBtcOnchain, getHolderPrices } from "@/lib/onchain";
 import { buildBase, computeIndicators, round6, unavailableIds } from "@/lib/onchain-calc";
 import { HALVINGS, INDICATORS, epochDay, parseIds } from "@/lib/onchain-defs";
 
@@ -15,8 +15,8 @@ export async function GET(req: Request) {
   const raw = await getBtcOnchain();
   if (!raw.data) return Response.json({ error: raw.error || "Dados indisponíveis no momento." }, { status: 503 });
 
-  const [holders, cdd] = await Promise.all([getHolderPrices(), getCdd()]);
-  const base = buildBase(raw.data, { sth: holders.sth.data, lth: holders.lth.data, cdd: cdd.data });
+  const holders = await getHolderPrices();
+  const base = buildBase(raw.data, { sth: holders.sth.data, lth: holders.lth.data });
   const computed = computeIndicators(base, ids);
   const series = Object.fromEntries(Object.entries(computed).map(([id, lines]) => [id, lines.map(round6)]));
 
@@ -24,7 +24,6 @@ export async function GET(req: Request) {
     {
       updatedAt: raw.fetchedAt,
       stale: raw.stale || holders.sth.stale || holders.lth.stale,
-      cddError: cdd.data ? null : cdd.error || "sem dados",
       holderError: holders.sth.data && holders.lth.data ? null : holders.sth.error || holders.lth.error || "sem dados",
       start: base.start,
       n: base.n,
