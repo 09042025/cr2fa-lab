@@ -146,22 +146,14 @@ const CDD_TTL = 12 * 3600;
 export function getCdd(): Promise<Cached<DayValue[]>> {
   return cached<DayValue[]>("blockchain-info:cdd:v1", CDD_TTL, async () => {
     if (Date.now() < (cooldown.get("cdd") ?? 0)) throw new Error("fonte em espera depois de uma falha");
-    const urls = [
-      "https://api.blockchain.info/charts/bitcoin-days-destroyed?timespan=20years&sampled=false&format=json",
-      "https://blockchain.info/charts/bitcoin-days-destroyed?timespan=20years&sampled=false&format=json&cors=true",
-      "https://api.blockchain.info/charts/bitcoin-days-destroyed?timespan=all&sampled=false&metadata=false&cors=true&format=json",
-    ];
-    const errs: string[] = [];
-    for (const u of urls) {
-      try {
-        const rows = parseCddRows(await fetchJson<unknown>(u, {}, 40000));
-        if (rows.length < 4000) throw new Error(`só ${rows.length} dias de histórico`);
-        return rows;
-      } catch (e) {
-        errs.push(e instanceof Error ? e.message : String(e));
-      }
+    try {
+      const body = await fetchJson<unknown>("https://api.blockchain.info/charts/bitcoin-days-destroyed?timespan=all&sampled=false&metadata=false&cors=true&format=json", {}, 40000);
+      const rows = parseCddRows(body);
+      if (rows.length < 1000) throw new Error("resposta sem histórico suficiente");
+      return rows;
+    } catch (e) {
+      cooldown.set("cdd", Date.now() + HOLDER_COOLDOWN_MS);
+      throw e;
     }
-    cooldown.set("cdd", Date.now() + HOLDER_COOLDOWN_MS);
-    throw new Error([...new Set(errs)].join(" | "));
   });
 }
