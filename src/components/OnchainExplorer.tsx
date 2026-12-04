@@ -261,7 +261,7 @@ export function OnchainExplorer({ initial, isPro }: { initial: string[]; isPro: 
                           <span className="min-w-0">
                             <span className={`block truncate text-sm ${on ? "font-medium text-white" : "text-muted"}`} title={d.name}>{d.name}</span>
                             {on && <span className="block text-xs font-semibold" style={{ color: c }}>{valueOf(d.id)}</span>}
-                            {off && <span className="block text-[11px] text-muted">indisponível agora{d.id === "cvdd" && data?.cddError ? ` (${data.cddError})` : ""}</span>}
+                            {off && <span className="block text-[11px] text-muted">indisponível agora</span>}
                           </span>
                         </span>
                         <button
