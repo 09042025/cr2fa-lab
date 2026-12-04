@@ -40,8 +40,6 @@ export interface Base {
   /** Preço realizado dos detentores de curto (STH) e longo prazo (LTH), em US$. */
   sth: Series | null;
   lth: Series | null;
-  /** Dias de moedas destruídos por dia (CDD, em moedas × dias). */
-  cdd: Series | null;
 }
 
 const nulls = (n: number): Series => new Array<number | null>(n).fill(null);
@@ -115,7 +113,7 @@ export function hashToEh(a: Series): Series {
 
 export type DayValue = [number, number];
 
-export function buildBase(raw: RawOnchain, extra: { sth?: DayValue[] | null; lth?: DayValue[] | null; cdd?: DayValue[] | null } = {}): Base {
+export function buildBase(raw: RawOnchain, extra: { sth?: DayValue[] | null; lth?: DayValue[] | null } = {}): Base {
   const s = raw.series;
   const price = s.PriceUSD;
   const supply = s.SplyCur ?? null;
@@ -144,7 +142,6 @@ export function buildBase(raw: RawOnchain, extra: { sth?: DayValue[] | null; lth
     tvol: s.TxTfrValAdjUSD ?? null,
     sth: extra.sth?.length ? alignSeries(new Map(extra.sth), raw.start, raw.n) : null,
     lth: extra.lth?.length ? alignSeries(new Map(extra.lth), raw.start, raw.n) : null,
-    cdd: extra.cdd?.length ? alignSeries(new Map(extra.cdd), raw.start, raw.n) : null,
   };
 }
 
@@ -289,39 +286,9 @@ const CALC: Record<string, Calc> = {
   difficulty: (b) => [(b.diff as Series).slice()],
   difficulty_model: (b) => [sma(productionModel(b).fit, 14), productionCost(b, AVG_FACTOR), productionCost(b, 1)],
   pow_osc: (b) => [combine(b.price, productionCost(b, AVG_FACTOR), (p, c) => (c > 0 && p > 0 ? p / c : null))],
-  cvdd: (b) => [cvdd(b.price, b.cdd as Series, b.start)],
   active_addr: (b) => [sma(b.addr as Series, 30)],
   tx_count: (b) => [sma(b.tx as Series, 30)],
 };
-
-/**
- * CVDD (Willy Woo): soma(CDD × preço) ÷ (idade do mercado em dias × 6.000.000).
- * Dias sem dado de CDD contam como zero; dias sem preço não somam.
- */
-export function cvdd(price: Series, cdd: Series, start: number): Series {
-  const out = nulls(price.length);
-  let sum = 0;
-  for (let i = 0; i < price.length; i++) {
-    const p = price[i];
-    const c = cdd[i];
-    if (p !== null && c !== null && c > 0) sum += c * p;
-    const age = start + i - dayOfGenesis;
-    out[i] = age > 0 && sum > 0 && p !== null ? sum / (age * 6_000_000) : null;
-  }
-  return out;
-}
-
-/** Resposta do Blockchain.com: { values: [{ x: unix em segundos, y: valor }] }. */
-export function parseCddRows(body: unknown): DayValue[] {
-  const list = (body as { values?: unknown[] } | null)?.values;
-  if (!Array.isArray(list)) return [];
-  const out = new Map<number, number>();
-  for (const r of list as { x?: unknown; y?: unknown }[]) {
-    const x = Number(r?.x), y = Number(r?.y);
-    if (Number.isFinite(x) && Number.isFinite(y) && y >= 0) out.set(Math.floor(x / 86400), (out.get(Math.floor(x / 86400)) ?? 0) + y);
-  }
-  return [...out.entries()].sort((a, b) => a[0] - b[0]);
-}
 
 export function isAvailable(b: Base, id: string): boolean {
   if (!Object.hasOwn(INDICATOR_BY_ID, id) || !Object.hasOwn(CALC, id)) return false;

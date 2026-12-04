@@ -117,7 +117,7 @@ test("sem métricas opcionais, só os indicadores dependentes ficam indisponíve
 
 test("todo indicador devolve uma série por linha definida, com o tamanho dos dados", () => {
   const pairs = Array.from({ length: 400 }, (_, i): [number, number] => [START + 400 + i, 80 + i]);
-  const b = buildBase(synth(), { sth: pairs, lth: pairs, cdd: pairs });
+  const b = buildBase(synth(), { sth: pairs, lth: pairs });
   const all = computeIndicators(b, INDICATORS.map((d) => d.id));
   assert.equal(Object.keys(all).length, INDICATORS.length);
   for (const d of INDICATORS) {
@@ -291,23 +291,4 @@ test("lucro/prejuízo realizado líquido = variação do valor realizado menos a
 
 test("formato em dólar mostra o sinal de valores negativos", () => {
   assert.equal(formatValue("usd", -1.5e9), "-$1,5 bi");
-});
-
-import { cvdd, parseCddRows } from "../src/lib/onchain-calc";
-
-test("CVDD: soma(CDD × preço) ÷ (idade em dias × 6 milhões)", () => {
-  const start = epochDay("2010-01-03"); // 365 dias depois do gênese
-  const out = cvdd([100, 200, null, 300], [6_000_000, 3_000_000, 1, 0], start);
-  // dia 0: 6e6×100 = 6e8 ÷ (365 × 6e6) ; dia 1: (6e8 + 3e6×200) = 1.2e9 ÷ (366 × 6e6)
-  assert.ok(Math.abs(out[0]! - 6e8 / (365 * 6e6)) < 1e-9);
-  assert.ok(Math.abs(out[1]! - 1.2e9 / (366 * 6e6)) < 1e-9);
-  assert.equal(out[2], null); // sem preço
-  assert.ok(out[3]! > 0); // dia sem CDD mantém o acumulado
-});
-
-test("lê o gráfico de dias destruídos do Blockchain.com e soma pontos do mesmo dia", () => {
-  const d = parseCddRows({ values: [{ x: 86400 * 10, y: 5 }, { x: 86400 * 10 + 3600, y: 2 }, { x: 86400 * 11, y: 1 }, { x: "x", y: 1 }] });
-  assert.deepEqual(d, [[10, 7], [11, 1]]);
-  assert.deepEqual(parseCddRows(null), []);
-  assert.ok(INDICATOR_BY_ID.cvdd && INDICATOR_BY_ID.cvdd.axis === "price");
 });

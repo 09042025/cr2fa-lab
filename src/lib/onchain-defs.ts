@@ -7,7 +7,7 @@
 export const FREE_MAX_INDICATORS = 2;
 
 export type Fmt = "ratio" | "usd" | "compact" | "pct" | "eh" | "trillion";
-export type BaseKey = "supply" | "rc" | "hash" | "diff" | "addr" | "tx" | "tvol" | "sth" | "lth" | "cdd";
+export type BaseKey = "supply" | "rc" | "hash" | "diff" | "addr" | "tx" | "tvol" | "sth" | "lth";
 export type Group = "valuation" | "holders" | "price" | "network";
 
 export interface IndicatorDef {
@@ -67,11 +67,6 @@ export const INDICATORS: IndicatorDef[] = [
     id: "realized_cap", name: "Valor de mercado vs. realizado", group: "valuation", axis: "own", scale: "log", fmt: "usd", needs: ["supply", "rc"],
     lines: [{ label: "Valor de mercado" }, { label: "Valor realizado", dashed: true }],
     desc: "Valor de mercado (preço × moedas) comparado ao valor realizado (cada moeda avaliada no preço do último movimento). A distância entre as duas linhas é a base do MVRV e do NUPL.",
-  },
-  {
-    id: "cvdd", name: "CVDD (valor-dias destruídos acumulado)", group: "valuation", axis: "price", scale: "log", fmt: "usd", needs: ["cdd"],
-    lines: [{ label: "CVDD" }],
-    desc: "Criado por Willy Woo. Soma, desde o início do Bitcoin, os “dias de moedas destruídos” (moedas gastas × dias que ficaram paradas) valorizados ao preço de cada dia, divide pela idade do mercado em dias e por 6 milhões (fator de calibragem). Resultado: um piso de longo prazo em dólar, que sobe devagar. Nos fundos de bear market anteriores o preço tocou ou chegou perto dessa linha. Fica no mesmo eixo do preço.",
   },
   {
     id: "thermocap", name: "Thermocap Multiple", group: "valuation", axis: "own", scale: "log", fmt: "ratio", needs: ["supply"],
@@ -176,7 +171,7 @@ export const DEFAULT_IDS = ["realized_price", "mvrv_z"];
 
 export const PRESETS: { label: string; ids: string[] }[] = [
   { label: "Topo de ciclo", ids: ["mvrv_z", "puell", "pi_cycle"] },
-  { label: "Fundo de ciclo", ids: ["realized_price", "wma200", "mvrv", "cvdd"] },
+  { label: "Fundo de ciclo", ids: ["realized_price", "wma200", "mvrv"] },
   { label: "Detentores", ids: ["sth_realized_price", "lth_realized_price", "sth_mvrv"] },
   { label: "Mineradores", ids: ["difficulty_model", "pow_osc", "hash_ribbons"] },
   { label: "Modelos de preço", ids: ["power_law", "wma200", "mayer"] },
