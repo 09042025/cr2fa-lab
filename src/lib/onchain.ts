@@ -143,11 +143,9 @@ export async function getHolderPrices(): Promise<{ sth: Cached<DayValue[]>; lth:
 
 const CDD_TTL = 12 * 3600;
 
-let cddLastError = "sem detalhe";
-
 export function getCdd(): Promise<Cached<DayValue[]>> {
   return cached<DayValue[]>("blockchain-info:cdd:v1", CDD_TTL, async () => {
-    if (Date.now() < (cooldown.get("cdd") ?? 0)) throw new Error(`em espera depois de uma falha: ${cddLastError}`);
+    if (Date.now() < (cooldown.get("cdd") ?? 0)) throw new Error("fonte em espera depois de uma falha");
     const urls = [
       "https://api.blockchain.info/charts/bitcoin-days-destroyed?timespan=20years&sampled=false&format=json",
       "https://blockchain.info/charts/bitcoin-days-destroyed?timespan=20years&sampled=false&format=json&cors=true",
@@ -164,7 +162,6 @@ export function getCdd(): Promise<Cached<DayValue[]>> {
       }
     }
     cooldown.set("cdd", Date.now() + HOLDER_COOLDOWN_MS);
-    cddLastError = [...new Set(errs)].join(" | ");
-    throw new Error(cddLastError);
+    throw new Error([...new Set(errs)].join(" | "));
   });
 }
