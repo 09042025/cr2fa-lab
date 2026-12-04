@@ -24,6 +24,7 @@ export async function GET(req: Request) {
     {
       updatedAt: raw.fetchedAt,
       stale: raw.stale || holders.sth.stale || holders.lth.stale,
+      cddError: cdd.data ? null : cdd.error || "sem dados",
       holderError: holders.sth.data && holders.lth.data ? null : holders.sth.error || holders.lth.error || "sem dados",
       start: base.start,
       n: base.n,

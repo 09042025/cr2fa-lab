@@ -18,6 +18,7 @@ interface Payload {
   series: Record<string, Series[]>;
   unavailable: string[];
   holderError: string | null;
+  cddError?: string | null;
   halvings: number[];
 }
 
@@ -349,6 +350,7 @@ export function OnchainExplorer({ initial, isPro }: { initial: string[]; isPro: 
           {selected.some((id) => INDICATOR_BY_ID[id]?.group === "holders") && (
             <p className="mt-1 text-xs text-muted">Preço realizado STH e LTH: BGeometrics (bitcoin-data.com), plano gratuito, que cobre os últimos 4 anos. Por isso essas linhas começam mais tarde que o preço.</p>
           )}
+          {data?.cddError && <p className="mt-1 text-xs text-gold-soft">O CVDD está indisponível agora: {data.cddError}. O site tenta de novo em até 30 minutos.</p>}
           {data?.holderError && <p className="mt-1 text-xs text-gold-soft">Os indicadores de detentores (STH/LTH) estão indisponíveis agora: {data.holderError}. O site tenta de novo em até 30 minutos.</p>}
           {selected.length > 2 && <p className="mt-1 text-xs text-muted">Com vários indicadores, só os dois primeiros mostram escala no eixo direito. Os demais usam escala própria, e o valor deles aparece na legenda acima do gráfico e no filtro de indicadores.</p>}
         </section>
