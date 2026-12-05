@@ -292,3 +292,9 @@ test("lucro/prejuízo realizado líquido = variação do valor realizado menos a
 test("formato em dólar mostra o sinal de valores negativos", () => {
   assert.equal(formatValue("usd", -1.5e9), "-$1,5 bi");
 });
+
+test("carryForward repete o último valor só no rabo da série, até o limite", async () => {
+  const { carryForward } = await import("../src/lib/onchain-calc");
+  assert.deepEqual(carryForward([1, null, 2, 3, null, null], 14), [1, null, 2, 3, 3, 3]);
+  assert.deepEqual(carryForward([1, 2, null, null, null], 2), [1, 2, 2, 2, null]);
+});

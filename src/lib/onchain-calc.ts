@@ -264,8 +264,8 @@ const CALC: Record<string, Calc> = {
   },
   sth_realized_price: (b) => [(b.sth as Series).slice()],
   lth_realized_price: (b) => [(b.lth as Series).slice()],
-  sth_mvrv: (b) => [combine(b.price, b.sth as Series, (p, r) => (r > 0 ? p / r : null))],
-  lth_mvrv: (b) => [combine(b.price, b.lth as Series, (p, r) => (r > 0 ? p / r : null))],
+  sth_mvrv: (b) => [combine(b.price, carryForward(b.sth as Series, 14), (p, r) => (r > 0 ? p / r : null))],
+  lth_mvrv: (b) => [combine(b.price, carryForward(b.lth as Series, 14), (p, r) => (r > 0 ? p / r : null))],
   wma200: (b) => [sma(b.price, 1400)],
   dma200: (b) => [sma(b.price, 200)],
   mayer: (b) => [combine(b.price, sma(b.price, 200), (p, m) => (m > 0 ? p / m : null))],
@@ -309,6 +309,23 @@ export function computeIndicators(b: Base, ids: string[]): Record<string, Series
 
 /** Arredonda para 6 algarismos significativos para reduzir o tamanho da resposta. */
 export const round6 = (a: Series): Series => a.map((v) => (v === null || !Number.isFinite(v) ? null : Number(v.toPrecision(6))));
+
+/**
+ * A fonte do preço realizado STH/LTH costuma atrasar alguns dias, enquanto o preço do Bitcoin já está atualizado.
+ * O valor realizado muda devagar, então repetimos o último valor conhecido nos dias finais sem dado (no máximo `maxDays`),
+ * para o MVRV STH/LTH acompanhar o preço de hoje como o MVRV normal.
+ */
+export function carryForward(a: Series, maxDays: number): Series {
+  const out = a.slice();
+  let last: number | null = null, age = 0;
+  for (let i = 0; i < out.length; i++) {
+    if (out[i] !== null && out[i] !== undefined) { last = out[i]; age = 0; continue; }
+    age++;
+    // só preenche o rabo da série (depois do último dado real), nunca buracos no meio do histórico
+    if (last !== null && age <= maxDays && a.slice(i).every((v) => v === null || v === undefined)) out[i] = last;
+  }
+  return out;
+}
 
 /** Alinha pares dia→valor a partir de `start` em `n` posições. */
 export function alignSeries(points: Map<number, number>, start: number, n: number): Series {
