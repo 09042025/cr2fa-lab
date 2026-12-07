@@ -39,6 +39,16 @@ export const TOPICS: Topic[] = [
     { url: "https://www.cnbc.com/id/10001147/device/rss/rss.html", source: "CNBC" },
     { url: "https://feeds.bbci.co.uk/portuguese/topics/c2dwqnxxxpyt/rss.xml", source: "BBC Brasil" },
   ] },
+  { id: "geo-brasil", label: "Geopolítica Brasil", feeds: [
+    { url: "https://g1.globo.com/rss/g1/politica/", source: "g1 Política" },
+    { url: "https://feeds.bbci.co.uk/portuguese/rss.xml", source: "BBC Brasil" },
+    gnews("geopolítica Brasil relações internacionais Itamaraty BRICS comércio exterior when:3d"),
+  ] },
+  { id: "geo-global", label: "Geopolítica global", feeds: [
+    { url: "https://g1.globo.com/rss/g1/mundo/", source: "g1 Mundo" },
+    { url: "https://feeds.bbci.co.uk/portuguese/internacional/rss.xml", source: "BBC Brasil" },
+    gnews("geopolítica guerra Estados Unidos China Rússia Oriente Médio when:2d"),
+  ] },
 ];
 
 export const topicById = (id: string | undefined) => TOPICS.find((t) => t.id === id) ?? TOPICS[0];
