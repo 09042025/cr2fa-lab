@@ -7,6 +7,8 @@ export interface Topic { id: string; label: string; feeds: Feed[] }
 
 const gnews = (q: string, source = "Google Notícias"): Feed => ({ url: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`, source });
 
+const gnewsEn = (q: string): Feed => ({ url: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`, source: "Google News (EN)" });
+
 /** Temas da aba Notícias. Cada tema junta alguns feeds RSS; se um sair do ar, os outros continuam. */
 export const TOPICS: Topic[] = [
   { id: "cripto", label: "Cripto", feeds: [
@@ -47,6 +49,12 @@ export const TOPICS: Topic[] = [
   { id: "geo-global", label: "Geopolítica global", feeds: [
     { url: "https://g1.globo.com/rss/g1/mundo/", source: "g1 Mundo" },
     { url: "https://feeds.bbci.co.uk/portuguese/internacional/rss.xml", source: "BBC Brasil" },
+    { url: "https://feeds.bbci.co.uk/news/world/rss.xml", source: "BBC World" },
+    { url: "https://www.aljazeera.com/xml/rss/all.xml", source: "Al Jazeera" },
+    { url: "https://www.theguardian.com/world/rss", source: "The Guardian" },
+    { url: "https://rss.dw.com/rdf/rss-en-world", source: "DW" },
+    { url: "https://feeds.npr.org/1004/rss.xml", source: "NPR World" },
+    gnewsEn("geopolitics war United States China Russia Middle East sanctions when:2d"),
     gnews("geopolítica guerra Estados Unidos China Rússia Oriente Médio when:2d"),
   ] },
 ];
@@ -95,9 +103,10 @@ export function parseFeed(xml: string, source: string, nowSec = Math.floor(Date.
 }
 
 /** Junta feeds, aplica filtros, tira repetidas (mesmo título) e ordena da mais nova para a mais antiga. */
-export function mergeNews(lists: { feed: Feed; items: NewsItem[] }[], limit = 40): NewsItem[] {
+export function mergeNews(lists: { feed: Feed; items: NewsItem[] }[], limit = 40, perSource = 8): NewsItem[] {
   const seen = new Set<string>();
   const all: NewsItem[] = [];
+  const count = new Map<string, number>();
   for (const { feed, items } of lists) {
     for (const it of items) {
       if (feed.only && !feed.only.test(`${it.title} ${it.summary}`)) continue;
@@ -107,7 +116,16 @@ export function mergeNews(lists: { feed: Feed; items: NewsItem[] }[], limit = 40
       all.push(it);
     }
   }
-  return all.sort((a, b) => b.at - a.at).slice(0, limit);
+  all.sort((a, b) => b.at - a.at);
+  // Um portal que publica muito não pode ocupar a lista toda: no máximo `perSource` por fonte, e o resto fica de fora.
+  const out: NewsItem[] = [];
+  for (const it of all) {
+    const n = count.get(it.source) ?? 0;
+    if (n >= perSource) continue;
+    count.set(it.source, n + 1);
+    out.push(it);
+  }
+  return out.slice(0, limit);
 }
 
 async function fetchFeed(f: Feed): Promise<NewsItem[]> {
@@ -118,7 +136,7 @@ async function fetchFeed(f: Feed): Promise<NewsItem[]> {
 
 /** Notícias de um tema, cache de 15 minutos. Falha só se TODOS os feeds do tema falharem. */
 export function getNews(topic: Topic) {
-  return cached<NewsItem[]>(`news:${topic.id}:v1`, 15 * 60, async () => {
+  return cached<NewsItem[]>(`news:${topic.id}:v2`, 15 * 60, async () => {
     const results = await Promise.allSettled(topic.feeds.map(fetchFeed));
     const lists = results.flatMap((r, i) => (r.status === "fulfilled" ? [{ feed: topic.feeds[i], items: r.value }] : []));
     if (!lists.length) throw new Error("nenhuma fonte respondeu");
