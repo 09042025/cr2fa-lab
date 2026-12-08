@@ -53,3 +53,10 @@ test("resumo que só repete o título é descartado", () => {
   assert.equal(it[0].summary, "");
   assert.equal(it[1].summary, "Texto diferente e útil sobre a notícia.");
 });
+
+test("mergeNews limita quantos itens cada fonte pode ocupar", () => {
+  const mk = (source: string, n: number, base: number) => Array.from({ length: n }, (_, i) => ({ title: `${source} ${i}`, url: `https://x/${source}${i}`, source, at: base - i, summary: "" }));
+  const out = mergeNews([{ feed: { url: "a", source: "A" }, items: mk("A", 20, 1000) }, { feed: { url: "b", source: "B" }, items: mk("B", 3, 10) }], 40, 5);
+  assert.equal(out.filter((x) => x.source === "A").length, 5);
+  assert.equal(out.filter((x) => x.source === "B").length, 3);
+});
