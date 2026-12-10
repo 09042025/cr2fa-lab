@@ -13,6 +13,7 @@ import { TestMail } from "@/components/TestMail";
 import { AckButton } from "@/components/AckButton";
 import { DeleteHolding } from "@/components/DeleteHolding";
 import { HoldingActions } from "@/components/HoldingActions";
+import { ValueActions } from "@/components/ValueActions";
 import { PrivacyEye } from "@/components/PrivacyEye";
 import { TickerLogo } from "@/components/TickerLogo";
 import { Disclaimer, Locked, PageTitle } from "@/components/ui";
@@ -85,10 +86,10 @@ export default async function PositionPage({ params }: { params: Promise<{ id: s
       <section className="card mb-6 p-4">
         <h2 className="mb-2 font-semibold">Operações</h2>
         <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
-          {canTrade ? <HoldingActions id={h.id} /> : <p className="text-xs text-muted">Esta posição não tem quantidade; remova e cadastre de novo informando código e quantidade.</p>}
+          {canTrade ? <HoldingActions id={h.id} /> : <ValueActions id={h.id} current={h.value_cents / 100} />}
           <div className="pt-0.5 text-xs"><DeleteHolding id={h.id} redirectTo="/painel/portfolio" /></div>
         </div>
-        <p className="mt-2 text-xs text-muted">Compra recalcula o preço médio (método da B3); venda reduz a quantidade e não muda o preço médio.</p>
+        <p className="mt-2 text-xs text-muted">{canTrade ? "Compra recalcula o preço médio (método da B3); venda reduz a quantidade e não muda o preço médio." : "Aporte soma ao valor da posição, resgate subtrai e ajustar troca pelo valor total de hoje (por exemplo, o saldo do extrato)."}</p>
       </section>
 
       {h.block === "renda_fixa" && (bench?.data ? <RfBenchmarks points={bench.data.points} /> : <p className="card mb-6 p-4 text-sm text-muted">O comparativo com CDI, IPCA e Ibovespa não pôde ser carregado agora (Banco Central ou Yahoo fora do ar). Tente de novo em instantes.</p>)}
