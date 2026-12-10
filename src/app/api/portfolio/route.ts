@@ -2,7 +2,7 @@ import { z } from "zod";
 import { getUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { fail, json, sameOrigin } from "@/lib/http";
-import { applyBuy, applySell } from "@/lib/portfolio-calc";
+import { applyBuy, applySell, applyValue } from "@/lib/portfolio-calc";
 
 const addSchema = z.object({
   block: z.enum(["cripto", "fiis", "acoes", "renda_fixa", "oportunidades"]),
@@ -18,6 +18,12 @@ const patchSchema = z.object({
   action: z.enum(["buy", "sell", "set"]),
   qty: z.number().positive().max(1_000_000_000),
   price: z.number().positive().max(1_000_000).optional(),
+});
+
+const valueSchema = z.object({
+  id: z.number().int(),
+  action: z.enum(["deposit", "withdraw", "setvalue"]),
+  value: z.number().min(0).max(1_000_000_000),
 });
 
 async function pro() {
@@ -56,7 +62,19 @@ export async function PATCH(req: Request) {
   if (!sameOrigin(req)) return fail("Origem inválida.", 403);
   const { user, error } = await pro();
   if (error) return error;
-  const parsed = patchSchema.safeParse(await req.json().catch(() => null));
+  const body = await req.json().catch(() => null);
+  // Posição sem quantidade (Tesouro, CDB, reserva): aporte, resgate e ajuste do valor total.
+  if (body && typeof body === "object" && ["deposit", "withdraw", "setvalue"].includes((body as { action?: string }).action ?? "")) {
+    const v = valueSchema.safeParse(body);
+    if (!v.success || (v.data.action !== "setvalue" && v.data.value <= 0)) return fail("Confira o valor.");
+    const row = db().prepare("SELECT value_cents FROM holdings WHERE id = ? AND user_id = ?").get(v.data.id, user!.id) as { value_cents: number } | undefined;
+    if (!row) return fail("Posição não encontrada.", 404);
+    const next = applyValue(row.value_cents, v.data.action, Math.round(v.data.value * 100));
+    if (next === null) return fail("O resgate é maior que o valor da posição.");
+    db().prepare("UPDATE holdings SET value_cents = ? WHERE id = ? AND user_id = ?").run(next, v.data.id, user!.id);
+    return json({ ok: true });
+  }
+  const parsed = patchSchema.safeParse(body);
   if (!parsed.success) return fail("Confira quantidade e preço.");
   const { id, action, qty, price } = parsed.data;
   const h = db().prepare("SELECT qty, avg_price FROM holdings WHERE id = ? AND user_id = ?").get(id, user!.id) as { qty: number | null; avg_price: number | null } | undefined;

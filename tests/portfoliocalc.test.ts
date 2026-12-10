@@ -31,3 +31,12 @@ test("evolução usa o último fechamento até o mês e soma o valor fixo", () =
   assert.ok(e.every((x) => x.ok));
   assert.equal(evolution([{ qty: 1, monthly: [{ m: "2026-10", close: 1 }] }], 0, months)[0].ok, false);
 });
+
+test("applyValue: aporte soma, resgate subtrai (sem passar de zero) e ajuste troca o valor", async () => {
+  const { applyValue } = await import("../src/lib/portfolio-calc");
+  assert.equal(applyValue(100_00, "deposit", 50_00), 150_00);
+  assert.equal(applyValue(100_00, "withdraw", 40_00), 60_00);
+  assert.equal(applyValue(100_00, "withdraw", 100_01), null);
+  assert.equal(applyValue(100_00, "setvalue", 230_55), 230_55);
+  assert.equal(applyValue(100_00, "deposit", -1), null);
+});

@@ -13,6 +13,14 @@ export function applySell(qty: number, avg: number | null, sellQty: number): { q
   return { qty: Math.max(0, qty - sellQty), avg };
 }
 
+/** Aporte, resgate ou ajuste do valor total de uma posição sem quantidade (Tesouro, CDB, reserva). Valores em centavos. */
+export function applyValue(currentCents: number, action: "deposit" | "withdraw" | "setvalue", valueCents: number): number | null {
+  if (!Number.isFinite(valueCents) || valueCents < 0) return null;
+  if (action === "deposit") return currentCents + valueCents;
+  if (action === "withdraw") return valueCents > currentCents ? null : currentCents - valueCents;
+  return valueCents;
+}
+
 export interface PosDiv { ticker: string; qty: number; dividends: Dividend[] }
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
