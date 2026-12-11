@@ -1,5 +1,5 @@
 import { recordMentions } from "./mentions";
-import { db } from "./db";
+import { db, effectivePlan, type UserRow } from "./db";
 import { removeCashpillRows, type Cashpill } from "./cashpills";
 
 /** Assuntos do feed: ajudam a filtrar as publicações. */
@@ -51,6 +51,12 @@ export function listPosts(o: ListOpts): { posts: Post[]; more: boolean } {
   const limit = o.limit ?? 15;
   const where: string[] = ["(p.user_id = ? OR p.user_id NOT IN (SELECT blocked_id FROM community_blocks WHERE blocker_id = ?))"];
   const args: (number | string)[] = [o.viewerId, o.viewerId];
+  // Quem é Premium vê todas as publicações; quem é gratuito vê só as de membros gratuitos (e as da administração e as próprias).
+  const viewer = db().prepare("SELECT plan, plan_expires_at, role FROM users WHERE id = ?").get(o.viewerId) as Pick<UserRow, "plan" | "plan_expires_at" | "role"> | undefined;
+  if (!viewer || effectivePlan(viewer) !== "pro") {
+    where.push("(p.user_id = ? OR u.role = 'admin' OR NOT (u.plan = 'pro' AND (u.plan_expires_at IS NULL OR u.plan_expires_at > unixepoch())))");
+    args.push(o.viewerId);
+  }
   if (o.topic && TOPICS.some((t) => t.id === o.topic)) { where.push("p.topic = ?"); args.push(o.topic); }
   if (o.following) {
     where.push("(p.user_id IN (SELECT followed_id FROM community_follows WHERE follower_id = ?) OR p.id IN (SELECT r.post_id FROM post_reposts r WHERE r.user_id IN (SELECT followed_id FROM community_follows WHERE follower_id = ?)))");
