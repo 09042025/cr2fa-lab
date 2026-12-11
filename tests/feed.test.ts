@@ -121,3 +121,19 @@ test("fixar publicação no perfil e listas de seguidores", () => {
   assert.deepEqual(listFollows(b, "following", b).map((f) => f.name), ["Ana"]);
   assert.equal(listFollows(b, "following", b)[0].iFollow, true);
 });
+
+test("feed: Premium vê todos os posts; gratuito vê só de gratuitos (mais administração e os próprios)", () => {
+  const free1 = mk("v1@t.com", "Gra"), free2 = mk("v2@t.com", "Gra2"), pro = mk("v3@t.com", "Pro"), expired = mk("v4@t.com", "Exp"), adm = mk("v5@t.com", "Adm", "admin");
+  db().prepare("UPDATE users SET plan = 'pro', plan_expires_at = NULL WHERE id = ?").run(pro);
+  db().prepare("UPDATE users SET plan = 'pro', plan_expires_at = 1000 WHERE id = ?").run(expired); // vencido: conta como gratuito
+  const pf = addPost(free1, "geral", "post gratuito")!, pp = addPost(pro, "geral", "post premium")!, pe = addPost(expired, "geral", "post vencido")!, pa = addPost(adm, "geral", "post admin")!;
+  const ids = (viewer: number) => listPosts({ viewerId: viewer, limit: 50 }).posts.map((p) => p.id);
+  const premiumSees = ids(pro);
+  for (const id of [pf, pp, pe, pa]) assert.ok(premiumSees.includes(id));
+  const freeSees = ids(free2);
+  assert.ok(freeSees.includes(pf) && freeSees.includes(pe) && freeSees.includes(pa));
+  assert.equal(freeSees.includes(pp), false);
+  assert.ok(ids(free1).includes(pf));
+  assert.ok(ids(adm).includes(pp)); // admin é Premium
+  assert.equal(listPosts({ viewerId: free2, onlyId: pp, limit: 1 }).posts.length, 0);
+});
