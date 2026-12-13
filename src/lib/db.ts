@@ -507,6 +507,9 @@ function migrate(db: Database.Database) {
       PRIMARY KEY (story_id, user_id)
     );
   `);
+  // Publicações do feed podem ser editadas pelo autor; guardamos quando foi a última edição.
+  const postCols = db.prepare("PRAGMA table_info(community_posts)").all() as { name: string }[];
+  if (!postCols.some((c) => c.name === "edited_at")) db.exec("ALTER TABLE community_posts ADD COLUMN edited_at INTEGER");
   // Comprovante opcional em cada lançamento do orçamento.
   // Roda depois do CREATE TABLE budget_expenses acima: num banco novo a tabela ainda não existia antes.
   const be = db.prepare("PRAGMA table_info(budget_expenses)").all() as { name: string }[];

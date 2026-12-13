@@ -27,6 +27,7 @@ export interface Post {
   body: string;
   imageId: number | null;
   createdAt: number;
+  editedAt: number | null;
   likes: number;
   liked: boolean;
   pinned: boolean;
@@ -64,7 +65,7 @@ export function listPosts(o: ListOpts): { posts: Post[]; more: boolean } {
   const rows = db()
     .prepare(
       `SELECT p.id, p.user_id userId, u.name author, u.avatar_id authorAvatar, u.role = 'admin' authorIsAdmin, u.community_banned = 1 authorBanned,
-              p.topic, p.body, p.image_id imageId, p.created_at createdAt,
+              p.topic, p.body, p.image_id imageId, p.created_at createdAt, p.edited_at editedAt,
               (SELECT COUNT(*) FROM community_post_likes l WHERE l.post_id = p.id) likes,
               EXISTS (SELECT 1 FROM community_post_likes l WHERE l.post_id = p.id AND l.user_id = ?) liked,
               u.pinned_post_id = p.id pinned,
@@ -120,6 +121,16 @@ export function addPost(userId: number, topic: string, body: string, imageId?: n
   const id = Number(db().prepare("INSERT INTO community_posts (user_id, topic, body, image_id) VALUES (?, ?, ?, ?)").run(userId, t, text, img).lastInsertRowid);
   recordMentions(text, userId, "post", id);
   return id;
+}
+
+/** O autor corrige o texto da própria publicação. Vídeos curtos (cashpills) e posts que ficariam vazios não entram. */
+export function editPost(id: number, userId: number, body: string): boolean {
+  const text = body.trim();
+  if (text.length > MAX_POST) return false;
+  const row = db().prepare("SELECT image_id FROM community_posts WHERE id = ? AND user_id = ?").get(id, userId) as { image_id: number | null } | undefined;
+  if (!row || (!text && !row.image_id)) return false;
+  if (db().prepare("SELECT 1 FROM cashpills WHERE post_id = ?").get(id)) return false;
+  return db().prepare("UPDATE community_posts SET body = ?, edited_at = unixepoch() WHERE id = ? AND user_id = ?").run(text, id, userId).changes > 0;
 }
 
 export function deletePost(id: number, user: { id: number; role: string }): boolean {

@@ -121,3 +121,15 @@ test("fixar publicação no perfil e listas de seguidores", () => {
   assert.deepEqual(listFollows(b, "following", b).map((f) => f.name), ["Ana"]);
   assert.equal(listFollows(b, "following", b)[0].iFollow, true);
 });
+
+test("feed: autor edita o próprio post; outros não; não deixa o post vazio", async () => {
+  const { editPost } = await import("../src/lib/feed");
+  const a = mk("e1@t.com"), b = mk("e2@t.com");
+  const p = addPost(a, "geral", "texto errado")!;
+  assert.equal(editPost(p, b, "invadido"), false);
+  assert.equal(editPost(p, a, "   "), false);
+  assert.equal(editPost(p, a, "texto certo"), true);
+  const got = listPosts({ viewerId: a, onlyId: p, limit: 1 }).posts[0];
+  assert.equal(got.body, "texto certo");
+  assert.ok(got.editedAt);
+});

@@ -160,6 +160,41 @@ export function PinButton({ postId, pinned }: { postId: number; pinned: boolean 
   );
 }
 
+export function EditPost({ postId, body, max }: { postId: number; body: string; max: number }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(body);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true); setErr("");
+    const res = await post({ action: "edit", postId, body: text });
+    setBusy(false);
+    if (!res.ok) return setErr(await errOf(res, "Não foi possível salvar."));
+    setOpen(false);
+    router.refresh();
+  }
+  return (
+    <>
+      <button className={link} onClick={() => { setText(body); setErr(""); setOpen(true); }}>editar</button>
+      {open && (
+        <div role="dialog" aria-modal="true" aria-label="Editar publicação" className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 sm:items-center" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+          <div className="w-full max-w-lg rounded-xl border border-line bg-panel p-4">
+            <p className="mb-2 font-semibold">Editar publicação</p>
+            <textarea autoFocus value={text} maxLength={max} onChange={(e) => setText(e.target.value)} rows={8} className="w-full rounded-lg border border-line bg-ink p-3 text-sm outline-none" />
+            <p className="mt-1 text-right text-[11px] text-muted">{text.length}/{max}</p>
+            {err && <p role="alert" className="mt-1 text-xs text-down">{err}</p>}
+            <div className="mt-3 flex justify-end gap-2">
+              <button className="btn btn-ghost" onClick={() => setOpen(false)}>Cancelar</button>
+              <button className="btn btn-gold" disabled={busy} onClick={save}>{busy ? "Salvando…" : "Salvar"}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function DeleteItem({ id, kind }: { id: number; kind: "post" | "comment" }) {
   const router = useRouter();
   return (
