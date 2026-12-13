@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { Avatar } from "./Avatar";
 import { BanButton, BlockButton } from "./CommunityChat";
-import { CommentForm, DeleteItem, PinButton, ReportPost } from "./FeedClient";
+import { CommentForm, DeleteItem, EditPost, PinButton, ReportPost } from "./FeedClient";
 import { PostActions } from "./PostActions";
-import { MAX_COMMENT, topicLabel, type Post } from "@/lib/feed";
+import { MAX_COMMENT, MAX_POST, topicLabel, type Post } from "@/lib/feed";
 import { REPORT_REASONS } from "@/lib/community";
 import { RichText } from "./RichText";
 import { LinkPreview } from "./LinkPreview";
@@ -38,7 +38,7 @@ export function PostCard({ p, viewer, showPin = false }: { p: Post; viewer: { id
             {p.authorIsAdmin && <span className="rounded bg-gold/20 px-1.5 text-[10px] font-semibold uppercase text-gold-soft">Admin</span>}
             {p.authorBanned && <span className="rounded bg-down/20 px-1.5 text-[10px] font-semibold uppercase text-down">Suspenso</span>}
           </p>
-          <p className="text-xs text-muted">{when(p.createdAt)}</p>
+          <p className="text-xs text-muted">{when(p.createdAt)}{p.editedAt ? " · editado" : ""}</p>
         </div>
         <Link href={`/painel/feed?t=${p.topic}`} className="rounded-full border border-line px-2.5 py-0.5 text-xs text-muted hover:border-gold/50">{topicLabel(p.topic)}</Link>
       </header>
@@ -55,6 +55,7 @@ export function PostCard({ p, viewer, showPin = false }: { p: Post; viewer: { id
       <footer className="mt-1 flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {p.userId === viewer.id && <PinButton postId={p.id} pinned={p.pinned} />}
+          {p.userId === viewer.id && !p.pillVideoId && <EditPost postId={p.id} body={p.body} max={MAX_POST} />}
           {(isAdmin || p.userId === viewer.id) && <DeleteItem id={p.id} kind="post" />}
           {p.userId !== viewer.id && <ReportPost postId={p.id} reasons={REPORT_REASONS} />}
           {p.userId !== viewer.id && !p.authorIsAdmin && <BlockButton userId={p.userId} />}

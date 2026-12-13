@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { getUser, rateLimit } from "@/lib/auth";
 import { REPORT_REASONS, isBanned } from "@/lib/community";
-import { listLikers, searchPeople, recordViews, toggleBookmark, toggleRepost, setPinned, addComment, addPost, deleteComment, deletePost, MAX_COMMENT, MAX_POST, reportPost, toggleLike } from "@/lib/feed";
+import { listLikers, searchPeople, recordViews, toggleBookmark, toggleRepost, setPinned, addComment, addPost, editPost, deleteComment, deletePost, MAX_COMMENT, MAX_POST, reportPost, toggleLike } from "@/lib/feed";
 import { fail, json, sameOrigin } from "@/lib/http";
 
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("post"), topic: z.string().max(20), body: z.string().max(MAX_POST), imageId: z.number().int().positive().nullish() }),
+  z.object({ action: z.literal("edit"), postId: z.number().int().positive(), body: z.string().max(MAX_POST) }),
   z.object({ action: z.literal("like"), postId: z.number().int().positive() }),
   z.object({ action: z.literal("comment"), postId: z.number().int().positive(), body: z.string().max(MAX_COMMENT) }),
   z.object({ action: z.literal("repost"), postId: z.number().int().positive() }),
@@ -49,6 +50,7 @@ export async function POST(req: Request) {
     if (!rateLimit(`feed-post:${user!.id}`, 10, 60 * 60_000)) return fail("Limite de 10 publicações por hora atingido.", 429);
     return addPost(user!.id, d.topic, d.body, d.imageId) ? json({ ok: true }, 201) : fail("Escreva algo ou anexe uma imagem.");
   }
+  if (d.action === "edit") return editPost(d.postId, user!.id, d.body) ? json({ ok: true }) : fail("Só é possível editar texto de publicações suas, e ela não pode ficar vazia.", 400);
   if (d.action === "pin") return setPinned(user!.id, d.postId, d.pin) ? json({ ok: true }) : fail("Só é possível fixar publicações suas.", 403);
   if (d.action === "repost") return toggleRepost(d.postId, user!.id) ? json({ ok: true }) : fail("Não é possível repostar esta publicação (ela é sua ou não existe).", 400);
   if (d.action === "like") return toggleLike(d.postId, user!.id) ? json({ ok: true }) : fail("Não é possível curtir a própria publicação.", 400);
