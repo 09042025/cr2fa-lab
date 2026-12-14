@@ -7,7 +7,7 @@ export interface Topic { id: string; label: string; feeds: Feed[] }
 
 const gnews = (q: string, source = "Google Notícias"): Feed => ({ url: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`, source });
 
-const gnewsEn = (q: string): Feed => ({ url: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`, source: "Google News (EN)" });
+const gnewsEn = (q: string, source = "Google News (EN)"): Feed => ({ url: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`, source });
 
 /** Temas da aba Notícias. Cada tema junta alguns feeds RSS; se um sair do ar, os outros continuam. */
 export const TOPICS: Topic[] = [
@@ -56,6 +56,26 @@ export const TOPICS: Topic[] = [
     { url: "https://feeds.npr.org/1004/rss.xml", source: "NPR World" },
     gnewsEn("geopolitics war United States China Russia Middle East sanctions when:2d"),
     gnews("geopolítica guerra Estados Unidos China Rússia Oriente Médio when:2d"),
+  ] },
+  { id: "ciber", label: "Cibersegurança e quântica", feeds: [
+    gnews("hackers ciberataque ransomware vazamento de dados Brasil when:3d", "Google Notícias (Ciber)"),
+    gnews("hackers usam inteligência artificial ataque deepfake golpe when:5d", "Google Notícias (Hackers+IA)"),
+    gnews("computação quântica Brasil when:14d", "Google Notícias (Quântica BR)"),
+    gnews("computação quântica avanço criptografia pós-quântica when:7d", "Google Notícias (Quântica)"),
+    { url: "https://feeds.feedburner.com/TheHackersNews", source: "The Hacker News" },
+    { url: "https://www.bleepingcomputer.com/feed/", source: "BleepingComputer" },
+    { url: "https://krebsonsecurity.com/feed/", source: "Krebs on Security" },
+    { url: "https://thequantuminsider.com/feed/", source: "The Quantum Insider" },
+    gnewsEn("quantum computing breakthrough qubits when:5d", "Google News (Quantum)"),
+  ] },
+  { id: "ia", label: "Inteligência Artificial", feeds: [
+    gnews("inteligência artificial novas soluções lançamento when:3d", "Google Notícias (IA)"),
+    gnews("inteligência artificial Brasil regulação empresas when:5d", "Google Notícias (IA Brasil)"),
+    { url: "https://openai.com/news/rss.xml", source: "OpenAI" },
+    { url: "https://blog.google/technology/ai/rss/", source: "Google AI" },
+    { url: "https://www.technologyreview.com/topic/artificial-intelligence/feed", source: "MIT Technology Review" },
+    { url: "https://venturebeat.com/category/ai/feed/", source: "VentureBeat" },
+    gnewsEn("AI model launch new release agents when:3d", "Google News (AI)"),
   ] },
 ];
 
