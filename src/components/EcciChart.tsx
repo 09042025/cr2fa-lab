@@ -204,7 +204,28 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
     URL.revokeObjectURL(el.href);
   }
 
-  const tipW = 188, tipX = hover !== null ? (x(hover) > W / 2 ? L + 6 : W - R - tipW - 6) : 0;
+  // ---------- resumo do período (fixo, acima do gráfico) ----------
+  const sum = useMemo(() => {
+    if (!n) return null;
+    const firstP = pts.find((p) => p.price !== null && p.price > 0)?.price ?? null;
+    const lastP = (b >= N - 1 && live ? live.usd : null) ?? [...pts].reverse().find((p) => p.price !== null && p.price > 0)?.price ?? null;
+    const flow = pts.reduce((acc, p) => acc + p.net, 0);
+    const base = pts[0].cum - pts[0].net; // acumulado antes do primeiro pregão do período
+    return {
+      firstP, lastP,
+      dP: firstP !== null && lastP !== null ? lastP - firstP : null,
+      pP: firstP !== null && lastP !== null ? (lastP / firstP - 1) * 100 : null,
+      flow, base, pF: base > 0 ? (flow / base) * 100 : null,
+      cumEnd: pts[n - 1].cum, d0: pts[0].d, d1: pts[n - 1].d,
+    };
+  }, [pts, n, b, N, live]);
+  const cur = hv ?? pts[n - 1];
+  const sgn = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "");
+  const tone = (v: number | null) => (v === null ? "" : v > 0 ? "text-up" : v < 0 ? "text-down" : "");
+  const pc = (v: number) => `${sgn(v)}${Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+  const usdS = (v: number) => `${sgn(v)}US$ ${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
+  const miS = (v: number) => `${sgn(v)}US$ ${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mi`;
+
   return (
     <section ref={secRef} className={full ? "fixed inset-0 z-50 flex min-w-0 flex-col overflow-hidden bg-[#0b1020] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" : "min-w-0"}>
       <div className="mb-2 grid grid-cols-5 gap-1.5 text-xs sm:flex sm:flex-wrap sm:items-center" role="group" aria-label="Período">
@@ -227,6 +248,33 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
           </label>
         ))}
       </div>
+      {sum && (
+        <div className="mb-2 grid gap-2 text-xs sm:grid-cols-2" aria-label="Resumo do período">
+          <div className="rounded-lg border border-line bg-panel-2 p-2.5">
+            <p className="text-[10px] uppercase tracking-wide text-muted">Bitcoin no período · {br(sum.d0)} a {br(sum.d1)}</p>
+            {sum.dP !== null && sum.pP !== null && sum.firstP !== null && sum.lastP !== null ? (
+              <>
+                <p className={`mt-0.5 text-base font-semibold ${tone(sum.dP)}`}>{usdS(sum.dP)} ({pc(sum.pP)})</p>
+                <p className="text-[11px] text-muted">{usd(sum.firstP)} → {usd(sum.lastP)}{b >= N - 1 && live ? " (ao vivo)" : ""}</p>
+              </>
+            ) : <p className="mt-0.5 text-sm text-muted">indisponível</p>}
+          </div>
+          <div className="rounded-lg border border-line bg-panel-2 p-2.5">
+            <p className="text-[10px] uppercase tracking-wide text-muted">Fluxo líquido dos ETFs no período · {n} pregões</p>
+            <p className={`mt-0.5 text-base font-semibold ${tone(sum.flow)}`}>{miS(sum.flow)}{sum.pF !== null ? ` (${pc(sum.pF)})` : ""}</p>
+            <p className="text-[11px] text-muted">{sum.flow >= 0 ? "Entrou" : "Saiu"} no período{sum.pF !== null ? ` · ${pc(sum.pF)} sobre o acumulado de US$ ${Math.round(sum.base).toLocaleString("pt-BR")} mi no início` : " · % indisponível: o acumulado era zero no início (começo dos ETFs)"} · acumulado no fim: US$ {Math.round(sum.cumEnd).toLocaleString("pt-BR")} mi</p>
+          </div>
+        </div>
+      )}
+      {cur && (
+        <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-lg border border-line bg-black/30 px-2.5 py-1.5 text-xs" aria-live="off">
+          <span className="font-semibold text-white">{hv ? "Cursor" : "Último pregão"} · {br(cur.d)}</span>
+          <span className="text-gold-soft">Preço: {cur.price ? usd(cur.price) : "indisponível"}</span>
+          <span className={cur.net >= 0 ? "text-up" : "text-down"}>Fluxo do dia: {mi(cur.net)}</span>
+          <span className="text-[#60a5fa]">Acumulado: {mi(cur.cum)}</span>
+          <span className="text-[#fb923c]">Proxy: {cur.cost ? usd(cur.cost) : "indisponível"}</span>
+        </div>
+      )}
       <div ref={wrapRef} className={full ? "relative min-h-0 flex-1" : "relative"} style={full ? undefined : { height: size.h }}>
         <svg ref={svgRef} width={W} height={H} className="absolute left-0 top-0 block select-none rounded-lg bg-black/40" style={{ touchAction: "pan-y" }} role="img" aria-label="Preço do Bitcoin, fluxo acumulado e fluxo diário dos ETFs"
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={(e) => { if (e.pointerType === "mouse" && !gest.current) setHover(null); }} onDoubleClick={reset}>
@@ -245,17 +293,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
           {xt.map((i, k) => pts[i] && <text key={k} x={x(i)} y={H - 6} textAnchor={k === 0 ? "start" : k === xt.length - 1 ? "end" : "middle"} fontSize="10" fill="#9fb0d8">{br(pts[i].d)}</text>)}
           {box && Math.abs(box.x1 - box.x0) > 2 && <rect x={Math.min(box.x0, box.x1)} y={TOP} width={Math.abs(box.x1 - box.x0)} height={PH + (on.bars ? GAP + BH : 0)} fill="#f3d27a" fillOpacity={0.14} stroke="#f3d27a" strokeOpacity={0.7} strokeDasharray="4 3" pointerEvents="none" />}
           {hv && hover !== null && (
-            <g pointerEvents="none">
-              <line x1={x(Math.min(hover, n - 1))} x2={x(Math.min(hover, n - 1))} y1={TOP} y2={BT + BH} stroke="#e5e7eb" strokeOpacity="0.5" strokeDasharray="3 3" />
-              <g transform={`translate(${tipX},${TOP + 6})`}>
-                <rect width={tipW} height="78" rx="6" fill="#0b1226" stroke="#2f4175" />
-                <text x="8" y="15" fontSize="11" fill="#e5e7eb" fontWeight="600">{br(hv.d)}</text>
-                <text x="8" y="31" fontSize="10.5" fill="#d4af37">Preço: {hv.price ? usd(hv.price) : "indisponível"}</text>
-                <text x="8" y="45" fontSize="10.5" fill={hv.net >= 0 ? "#34d399" : "#f87171"}>Fluxo: {mi(hv.net)}</text>
-                <text x="8" y="59" fontSize="10.5" fill="#60a5fa">Acumulado: {mi(hv.cum)}</text>
-                <text x="8" y="73" fontSize="10.5" fill="#fb923c">Proxy: {hv.cost ? usd(hv.cost) : "indisponível"}</text>
-              </g>
-            </g>
+            <line x1={x(Math.min(hover, n - 1))} x2={x(Math.min(hover, n - 1))} y1={TOP} y2={BT + BH} stroke="#e5e7eb" strokeOpacity="0.5" strokeDasharray="3 3" pointerEvents="none" />
           )}
         </svg>
       </div>
