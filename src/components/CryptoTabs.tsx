@@ -10,6 +10,7 @@ const TABS: { href: string; label: string; pro?: boolean }[] = [
   { href: "/painel/cripto/rwa", label: "RWA" },
   { href: "/painel/cripto/futuros", label: "Futuros" },
   { href: "/painel/cripto/etf", label: "ETFs de Cripto" },
+  { href: "/painel/cripto/prompt-etf", label: "Prompt ETFs (ECCI)" },
   { href: "/painel/cripto/onchain", label: "Análise on Chain", pro: true },
   { href: "/painel/cripto/plataformas", label: "DEX e Plataformas DeFi" },
 ];
