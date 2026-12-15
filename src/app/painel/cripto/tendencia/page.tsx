@@ -15,7 +15,7 @@ const tone = (s: number | null) => (s === null ? "text-muted" : s >= 60 ? "text-
 const sigText = (s: number | null) => (s === null ? "indisponível" : `${s > 0 ? "+" : ""}${nb(s, 2)}`);
 const sigTone = (s: number | null) => (s === null ? "text-muted" : s > 0.15 ? "text-up" : s < -0.15 ? "text-down" : "text-muted");
 
-function PillarSection({ id, p, intro, color, weight, children }: { id: string; p: PillarOut; intro: string; color: string; weight: number; children?: React.ReactNode }) {
+function PillarSection({ id, p, intro, color, weight, children, noChart }: { id: string; p: PillarOut; intro: string; color: string; weight: number; children?: React.ReactNode; noChart?: boolean }) {
   const groups = [...new Set(p.vars.map((v) => v.group))];
   return (
     <section id={id} className="card mb-5 p-4">
@@ -38,7 +38,7 @@ function PillarSection({ id, p, intro, color, weight, children }: { id: string; 
               <p className="text-xs text-muted">Confiança dos dados: {p.confidence}% do peso das variáveis com dado. Última data: {p.lastDate ? br(p.lastDate) : "—"}.</p>
             </div>
           </div>
-          <div className="mt-3"><TrendChart dates={p.chart.dates} price={p.chart.price} lines={[{ id: id, label: p.title, color, values: p.chart.score }]} defaultDays={id === "etf" ? 0 : 1095} smoothWin={id === "etf" ? 5 : 3} /></div>
+          {!noChart && <div className="mt-3"><TrendChart dates={p.chart.dates} price={p.chart.price} lines={[{ id: id, label: p.title, color, values: p.chart.score }]} defaultDays={id === "etf" ? 0 : 1095} smoothWin={id === "etf" ? 5 : 3} /></div>}
           <h3 className="mb-1 mt-4 text-sm font-semibold">Variáveis avaliadas</h3>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[620px] text-xs">
@@ -184,7 +184,7 @@ export default async function TendenciaPage() {
       <PillarSection id="ta" p={d.pillars.ta} color="#a78bfa" weight={PILLAR_WEIGHTS.ta} intro="Tendência, momentum e sobrecompra/sobrevenda calculados só com o fechamento diário do Bitcoin (diário, semanal e mensal). Indicadores que exigem máxima, mínima ou volume não são avaliados." />
       <PillarSection id="etf" p={d.pillars.etf} color="#22c55e" weight={PILLAR_WEIGHTS.etf} intro="Conclusão do ECCI: fluxo dos ETFs spot dos EUA, estrutura dos fundos e relação entre preço e fluxo. Nota alta = entrada de capital consistente; nota baixa = saída consistente." />
 
-      <PillarSection id="flow" p={d.pillars.flow} color="#f59e0b" weight={PILLAR_WEIGHTS.flow} intro="Quem compra e quem vende: saldo por faixa de carteira (baleias, tubarões, médios, varejo), saldo nas corretoras e rotação de capital via stablecoins. A parte diária vem das fontes abaixo; a parte ao vivo (ordens por tamanho, maiores traders, prêmio Coinbase) mistura 30% da nota, em tempo real.">
+      <PillarSection id="flow" noChart p={d.pillars.flow} color="#f59e0b" weight={PILLAR_WEIGHTS.flow} intro="Quem compra e quem vende: saldo por faixa de carteira (baleias, tubarões, médios, varejo), saldo nas corretoras e rotação de capital via stablecoins. A parte diária vem das fontes abaixo; a parte ao vivo (ordens por tamanho, maiores traders, prêmio Coinbase) mistura 30% da nota, em tempo real.">
         {d.flowExtra && <WhoIsWho x={d.flowExtra} />}
         <LiveFlowPanel structural={d.pillars.flow.score} />
       </PillarSection>

@@ -9,6 +9,8 @@ test("faixa de saldo vem do nome da métrica", () => {
   assert.equal(bandThreshold("SplyAdrBalNtv100"), 100);
   assert.equal(bandThreshold("SplyAdrBalNtv0.1"), 0.1);
   assert.equal(bandThreshold("SplyCur"), null);
+  assert.equal(bandThreshold("SplyAdrBal1in100K"), 200);
+  assert.equal(bandThreshold("SplyAdrBal1in10K"), 2000);
 });
 test("aggTrade: m=true é venda agressora", () => {
   assert.equal(classifyTrade(100000, 1, true)?.side, "sell");

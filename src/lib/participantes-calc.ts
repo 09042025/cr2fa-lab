@@ -11,17 +11,18 @@ const sub = (a: Series, b: Series): Series => map2(a, b, (x, y) => x - y);
 
 /** Monta as 4 faixas a partir dos "supply com saldo ≥ X BTC" (acumulados) e do supply total. */
 export function buildCohorts(bands: Record<string, Series>, thresholds: { name: string; btc: number }[], supply: Series | null): Cohort[] {
-  const ge = (min: number): { btc: number; s: Series } | null => {
+  const ge = (min: number): { btc: number; s: Series; name: string } | null => {
     const c = thresholds.filter((t) => t.btc >= min).sort((a, b) => a.btc - b.btc)[0];
-    return c && bands[c.name] ? { btc: c.btc, s: bands[c.name] } : null;
+    return c && bands[c.name] ? { btc: c.btc, s: bands[c.name], name: c.name } : null;
   };
   const w = ge(1000), sh = ge(100), md = ge(10);
   const out: Cohort[] = [];
-  const fmtN = (n: number) => n.toLocaleString("pt-BR");
-  if (w) out.push({ id: "whale", label: "Baleias", range: `saldo ≥ ${fmtN(w.btc)} BTC`, series: w.s });
-  if (w && sh && sh.btc < w.btc) out.push({ id: "shark", label: "Tubarões", range: `${fmtN(sh.btc)} a ${fmtN(w.btc)} BTC`, series: sub(sh.s, w.s) });
-  if (sh && md && md.btc < sh.btc) out.push({ id: "mid", label: "Médios", range: `${fmtN(md.btc)} a ${fmtN(sh.btc)} BTC`, series: sub(md.s, sh.s) });
-  if (md && supply) out.push({ id: "retail", label: "Varejo", range: `saldo < ${fmtN(md.btc)} BTC`, series: sub(supply, md.s) });
+  const approx = (name: string) => (name.includes("1in") ? "≈ " : "");
+  const fmtN = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+  if (w) out.push({ id: "whale", label: "Baleias", range: `saldo ≥ ${approx(w.name)}${fmtN(w.btc)} BTC`, series: w.s });
+  if (w && sh && sh.btc < w.btc) out.push({ id: "shark", label: "Tubarões", range: `${approx(sh.name)}${fmtN(sh.btc)} a ${approx(w.name)}${fmtN(w.btc)} BTC`, series: sub(sh.s, w.s) });
+  if (sh && md && md.btc < sh.btc) out.push({ id: "mid", label: "Médios", range: `${approx(md.name)}${fmtN(md.btc)} a ${approx(sh.name)}${fmtN(sh.btc)} BTC`, series: sub(md.s, sh.s) });
+  if (md && supply) out.push({ id: "retail", label: "Varejo", range: `saldo < ${approx(md.name)}${fmtN(md.btc)} BTC`, series: sub(supply, md.s) });
   return out;
 }
 
