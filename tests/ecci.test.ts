@@ -101,6 +101,10 @@ test("summarize: histórico curto devolve null; ECCI parcial nunca trata ausênc
   assert.ok(s.cycle.score !== null && s.cycle.score >= 0 && s.cycle.score <= 100);
   assert.ok(s.cycle.confidence < 100 && s.cycle.confidence > 0); // macro, calendário e CME indisponíveis
   assert.equal(s.cycle.components.filter((c) => c.score === null).length, 3);
+  for (const id of ["momentum", "divergence", "mvrv", "breadth"]) assert.ok(s.cycle.components.find((c) => c.id === id)?.value, `valor de ${id}`);
+  const withExt = summarize(d, ["IBIT", "FBTC", "GBTC"], { macro: { score: 50, note: "n", value: "+1,0% em 13 semanas" }, deriv: { score: 20, note: "n", value: "vendidos 5%" } })!;
+  assert.equal(withExt.cycle.components.find((c) => c.id === "macro")?.value, "+1,0% em 13 semanas");
+  assert.equal(withExt.cycle.components.filter((c) => c.score === null && c.weight > 0).length, 0);
   const cr = cycleRisk(d.slice(0, 40), ["IBIT", "FBTC", "GBTC"]);
   assert.equal(cr.score, null); // pouco histórico: sem nota, não zero
 });

@@ -217,7 +217,7 @@ export function yearByMonth(days: Day[]): { years: string[]; grid: (number | nul
 }
 
 /* ---------- pontuações ---------- */
-export interface Component { id: string; label: string; weight: number; score: number | null; note: string }
+export interface Component { id: string; label: string; weight: number; score: number | null; note: string; /** valor de hoje, em unidade legível (a nota é só o percentil) */ value?: string | null }
 
 /** Pontuação de aceleração/momentum de capital 0–100 (média dos percentis das somas de 5, 21 e 63 pregões). */
 export function capitalMomentum(days: Day[]): number | null {
@@ -237,7 +237,9 @@ export const BANDS: [number, string][] = [[20, "Possível capitulação"], [40, 
 export const bandOf = (s: number) => BANDS.find(([m]) => s < m)![1];
 
 /** ECCI Cycle Risk, parcial: usa só os componentes com dado real; os pesos são os do protocolo (hipótese, não validados) e são renormalizados. */
-export interface CycleExt { macro?: { score: number | null; note: string } | null; deriv?: { score: number | null; note: string } | null }
+export interface CycleExt { macro?: { score: number | null; note: string; value?: string | null } | null; deriv?: { score: number | null; note: string; value?: string | null } | null }
+const miTxt = (v: number) => `${v < 0 ? "−" : ""}US$ ${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mi`;
+const pcTxt = (v: number, d = 1) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d })}%`;
 export function cycleRisk(days: Day[], funds: string[], ext: CycleExt = {}): { score: number | null; components: Component[]; confidence: number } {
   const i = days.length - 1;
   const nets = days.map((d) => d.net);
@@ -248,29 +250,29 @@ export function cycleRisk(days: Day[], funds: string[], ext: CycleExt = {}): { s
   for (let k = 62; k < days.length; k++) { const s = sumWin(nets, k, 63); if (s !== null) hist63.push(s); }
   const cur63 = sumWin(nets, i, 63);
   const pMom = cur63 === null ? null : percentile(hist63, cur63);
-  comps.push({ id: "momentum", label: "Momentum dos fluxos", weight: 25, score: pMom, note: "Percentil da soma de 63 pregões. Fluxo alto no histórico próprio = estágio mais avançado." });
+  comps.push({ id: "momentum", label: "Momentum dos fluxos", weight: 25, score: pMom, value: cur63 === null ? null : `${miTxt(cur63)} em 63 pregões`, note: "Percentil da soma de 63 pregões. Fluxo alto no histórico próprio = estágio mais avançado." });
 
   // Divergência preço × fluxo (20%): regime de 21 pregões.
   const dv = divergence(days, i, 21);
   const dvScore: Record<Regime, number> = { absorption: 15, confirm_down: 30, confirm_up: 70, distribution: 85 };
-  comps.push({ id: "divergence", label: "Divergência preço × fluxo", weight: 20, score: dv ? dvScore[dv.regime] : null, note: dv ? REGIME_LABEL[dv.regime] + " (janela de 21 pregões)." : "Sem dados suficientes." });
+  comps.push({ id: "divergence", label: "Divergência preço × fluxo", weight: 20, score: dv ? dvScore[dv.regime] : null, value: dv ? `Preço ${pcTxt(dv.ret * 100)}; fluxo ${miTxt(dv.flow)} (21 pregões) contra ${miTxt(dv.prevFlow)} nos 21 anteriores` : null, note: dv ? REGIME_LABEL[dv.regime] + " (janela de 21 pregões)." : "Sem dados suficientes." });
 
   // ETF MVRV proxy (15%): percentil do proxy no histórico.
   const gbtc = funds.indexOf("GBTC");
   const rp = realizedProxy(days, { fundIdx: funds.map((_, k) => k).filter((k) => k !== gbtc) });
   const mv = rp.mvrv.filter((x): x is number => x !== null);
   const lastMv = rp.mvrv[i];
-  comps.push({ id: "mvrv", label: "ETF MVRV Proxy (parcial)", weight: 15, score: lastMv === null ? null : percentile(mv, lastMv), note: "Percentil do MVRV proxy sobre o custo médio dos fluxos líquidos (sem GBTC)." });
+  comps.push({ id: "mvrv", label: "ETF MVRV Proxy (parcial)", weight: 15, score: lastMv === null ? null : percentile(mv, lastMv), value: lastMv === null ? null : `MVRV proxy ${lastMv.toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 })}${rp.cost[i] ? ` (custo médio US$ ${Math.round(rp.cost[i] as number).toLocaleString("pt-BR")})` : ""}`, note: "Percentil do MVRV proxy sobre o custo médio dos fluxos líquidos (sem GBTC)." });
 
   // Abrangência (5%): percentil da média de 21 pregões da amplitude de fundos com entrada.
   const br = days.map(breadth);
   const b21: (number | null)[] = br.map((_, k) => { if (k < 20) return null; const w = br.slice(k - 20, k + 1); return w.some((x) => x === null) ? null : mean(w as number[]); });
   const bh = b21.filter((x): x is number => x !== null);
-  comps.push({ id: "breadth", label: "Abrangência dos fluxos", weight: 5, score: b21[i] === null ? null : percentile(bh, b21[i] as number), note: "Percentil da média de 21 pregões do % de fundos com entrada." });
+  comps.push({ id: "breadth", label: "Abrangência dos fluxos", weight: 5, score: b21[i] === null ? null : percentile(bh, b21[i] as number), value: b21[i] === null ? null : `${Math.round(b21[i] as number)}% dos fundos com entrada (média de 21 pregões)`, note: "Percentil da média de 21 pregões do % de fundos com entrada." });
 
   // Fontes externas: entram com nota só quando o dado real chegou; senão ficam "indisponível" e derrubam a confiança (nunca viram zero).
-  comps.push({ id: "macro", label: "Liquidez macroeconômica", weight: 15, score: ext.macro?.score ?? null, note: ext.macro?.note ?? "Indisponível agora: o FRED (liquidez do Fed) não respondeu." });
-  comps.push({ id: "deriv", label: "Derivativos e hedge CME", weight: 10, score: ext.deriv?.score ?? null, note: ext.deriv?.note ?? "Indisponível agora: a CFTC (posições dos futuros de Bitcoin da CME) não respondeu." });
+  comps.push({ id: "macro", label: "Liquidez macroeconômica", weight: 15, score: ext.macro?.score ?? null, value: ext.macro?.value ?? null, note: ext.macro?.note ?? "Indisponível agora: o FRED (liquidez do Fed) não respondeu." });
+  comps.push({ id: "deriv", label: "Derivativos e hedge CME", weight: 10, score: ext.deriv?.score ?? null, value: ext.deriv?.value ?? null, note: ext.deriv?.note ?? "Indisponível agora: a CFTC (posições dos futuros de Bitcoin da CME) não respondeu." });
   // Calendário não é direcional: fica como informação (peso 0), fora da nota e da confiança.
   comps.push({ id: "calendar", label: "Calendário institucional", weight: 0, score: null, note: "Informativo, não pontua: datas de FOMC, CPI, Payroll e vencimentos não têm direção própria. Veja o calendário e os estudos de eventos abaixo." });
 
