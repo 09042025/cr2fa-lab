@@ -1,4 +1,4 @@
-import { getEtfFlows } from "./etf";
+import { getEtfFlowsAll } from "./etf";
 import { getBtcOnchain } from "./onchain";
 import { epochDay } from "./onchain-defs";
 import { buildDaily, realizedProxy, summarize, fundRanking, intelligence, weekdayByMonth, weekOfMonthByWeekday, yearByMonth, type Day } from "./ecci-calc";
@@ -8,7 +8,7 @@ import type { Cached } from "./market";
 export interface ChartPoint { d: string; price: number | null; net: number; cum: number; cost: number | null }
 
 export async function loadEcci() {
-  const [etf, chain] = await Promise.all([getEtfFlows("btc"), getBtcOnchain()]);
+  const [etf, chain] = await Promise.all([getEtfFlowsAll(), getBtcOnchain()]);
   let priceOf: (date: string) => number | null = () => null;
   if (chain.data) {
     const s = chain.data.series.PriceUSD, start = chain.data.start;

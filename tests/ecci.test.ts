@@ -104,3 +104,13 @@ test("summarize: histórico curto devolve null; ECCI parcial nunca trata ausênc
   const cr = cycleRisk(d.slice(0, 40), ["IBIT", "FBTC", "GBTC"]);
   assert.equal(cr.score, null); // pouco histórico: sem nota, não zero
 });
+
+import { parseFarside } from "../src/lib/etf";
+import { buildDaily as bd } from "../src/lib/ecci-calc";
+test("Farside histórico completo: cabeçalho único, feriado com traços não vira fluxo zero", () => {
+  const th = (c: string[]) => `<tr>${c.map((x) => `<th>${x}</th>`).join("")}</tr>`, td = (c: string[]) => `<tr>${c.map((x) => `<td>${x}</td>`).join("")}</tr>`;
+  const rows = [td(["11 Jan 2024", "111.7", "227.0", "(95.1)", "243.6"]), td(["12 Jan 2024", "386.0", "195.3", "(484.1)", "97.2"]), td(["15 Jan 2024", "-", "-", "-", "0.0"]), td(["16 Jan 2024", "50.0", "-", "(10.0)", "40.0"]), td(["17 Jan 2024", "1.0", "2.0", "3.0", "6.0"]), td(["18 Jan 2024", "1.0", "2.0", "3.0", "6.0"])];
+  const f = parseFarside(`<table>${th(["Date", "IBIT", "FBTC", "GBTC", "Total"])}${rows.join("")}</table>`);
+  assert.deepEqual(f.funds, ["IBIT", "FBTC", "GBTC"]); assert.equal(f.rows.length, 6);
+  const days = bd(f, () => null); assert.equal(days.length, 5); assert.ok(!days.some((d) => d.date === "2024-01-15"));
+});
