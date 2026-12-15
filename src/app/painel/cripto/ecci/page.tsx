@@ -237,6 +237,12 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
             )}
           </section>
 
+          <section className="card mb-5 p-4">
+            <h2 className="mb-1 font-semibold">Backtesting das 16 hipóteses</h2>
+            <p className="mb-2 text-sm text-muted">Testes estatísticos com correção de múltiplos testes, incluindo as hipóteses que não se sustentam e as que ainda não podem ser testadas.</p>
+            <Link href="/painel/cripto/ecci/backtest" className="btn btn-gold !px-3 !py-1">Ver backtesting</Link>
+          </section>
+
           {/* 6. Sazonalidade */}
           <section className="card mb-5 p-4">
             <h2 className="mb-2 font-semibold">Sazonalidade dos fluxos</h2>
