@@ -171,18 +171,18 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
           </section>
 
           {/* 5. Calendário institucional e estudos de eventos */}
-          <section className="card mb-5 p-4">
+          <section id="calendario" className="card mb-5 scroll-mt-24 p-4">
             <h2 className="mb-1 font-semibold">Calendário institucional e estudos de eventos</h2>
             <p className="mb-3 text-xs text-muted">Datas oficiais do Fed (FOMC) e do BLS (CPI e Payroll, 8h30 de Nova York) e datas calculadas por regra pública (vencimentos, 13F, feriados da NYSE). PCE (BEA): só as datas de 2027 conferidas até agora (lista parcial). Horários mostrados em Nova York e Brasília.</p>
             <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
-              {EVENT_TYPES.map((e) => <Link key={e.id} href={`/painel/cripto/ecci?ev=${e.id}&cal=${calMonth}`} className={`btn ${evId === e.id ? "btn-gold" : "btn-ghost"} !px-2.5 !py-1`}><span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: e.color }} />{e.label}</Link>)}
+              {EVENT_TYPES.map((e) => <Link key={e.id} href={`/painel/cripto/ecci?ev=${e.id}&cal=${calMonth}#calendario`} className={`btn ${evId === e.id ? "btn-gold" : "btn-ghost"} !px-2.5 !py-1`}><span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: e.color }} />{e.label}</Link>)}
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
               <div>
                 <div className="mb-2 flex items-center justify-between text-sm">
-                  <Link href={`/painel/cripto/ecci?ev=${evId}&cal=${shiftMonth(calMonth, -1)}`} className="btn btn-ghost !px-2.5 !py-1">‹</Link>
+                  <Link href={`/painel/cripto/ecci?ev=${evId}&cal=${shiftMonth(calMonth, -1)}#calendario`} className="btn btn-ghost !px-2.5 !py-1">‹</Link>
                   <b>{MONTHS[+calMonth.slice(5) - 1]} de {calMonth.slice(0, 4)}</b>
-                  <Link href={`/painel/cripto/ecci?ev=${evId}&cal=${shiftMonth(calMonth, 1)}`} className="btn btn-ghost !px-2.5 !py-1">›</Link>
+                  <Link href={`/painel/cripto/ecci?ev=${evId}&cal=${shiftMonth(calMonth, 1)}#calendario`} className="btn btn-ghost !px-2.5 !py-1">›</Link>
                 </div>
                 <div className="grid grid-cols-7 gap-1 text-center text-[11px]">
                   {["D", "S", "T", "Q", "Q", "S", "S"].map((w, i) => <div key={i} className="text-muted">{w}</div>)}
@@ -245,11 +245,11 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
           </section>
 
           {/* 6. Sazonalidade */}
-          <section className="card mb-5 p-4">
+          <section id="sazonalidade" className="card mb-5 scroll-mt-24 p-4">
             <h2 className="mb-2 font-semibold">Sazonalidade dos fluxos</h2>
             <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
               <span className="text-xs text-muted">Métrica:</span>
-              {([["mean", "Média"], ["median", "Mediana"], ["pos", "% de entradas"]] as const).map(([k, l]) => <Link key={k} href={`/painel/cripto/ecci?m=${k}`} className={`btn ${metric === k ? "btn-gold" : "btn-ghost"} !px-3 !py-1`}>{l}</Link>)}
+              {([["mean", "Média"], ["median", "Mediana"], ["pos", "% de entradas"]] as const).map(([k, l]) => <Link key={k} href={`/painel/cripto/ecci?m=${k}#sazonalidade`} className={`btn ${metric === k ? "btn-gold" : "btn-ghost"} !px-3 !py-1`}>{l}</Link>)}
             </div>
             <h3 className="mb-1 text-sm font-semibold">Dia da semana × mês do ano</h3>
             <Heatmap rows={WEEKDAYS} cols={MONTHS} cells={d.seasonal.weekdayMonth} metric={metric} />

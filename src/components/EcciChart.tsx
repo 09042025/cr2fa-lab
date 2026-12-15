@@ -1,30 +1,97 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartPoint } from "@/lib/ecci";
 
-const W = 800, H = 440, L = 56, R = 52, TOP = 12, PH = 270, BT = 300, BH = 90;
-const PERIODS: [string, string, number][] = [["3m", "3 meses", 63], ["6m", "6 meses", 126], ["1a", "1 ano", 252], ["tudo", "Tudo", 100000]];
+// Períodos em pregões (o gráfico começa em 11/01/2024, início dos ETFs spot). Padrão: Tudo.
+const PERIODS: [string, string, number][] = [["3m", "3 meses", 63], ["6m", "6 meses", 126], ["1a", "1 ano", 252], ["2a", "2 anos", 504], ["tudo", "Tudo", Infinity]];
 const SERIES = [
   { id: "price", label: "Preço do Bitcoin", color: "#d4af37" },
   { id: "cost", label: "ETF Realized Price Proxy (parcial)", color: "#fb923c" },
   { id: "cum", label: "Fluxo acumulado", color: "#60a5fa" },
   { id: "bars", label: "Fluxo diário", color: "#34d399" },
 ] as const;
+const MIN_PTS = 8;
 
 const usd = (v: number) => `US$ ${v.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
 const mi = (v: number) => `${v < 0 ? "−" : ""}US$ ${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mi`;
 const br = (d: string) => d.split("-").reverse().join("/");
 
+/** Mantém a janela [a,b] (índices) dentro de 0..n-1 sem mudar a largura. */
+function clampWin(a: number, b: number, n: number): [number, number] {
+  const span = Math.min(Math.max(b - a, MIN_PTS), n - 1);
+  const s = Math.max(0, Math.min(Math.round(a), n - 1 - span));
+  return [s, s + span];
+}
+
 export function EcciChart({ points }: { points: ChartPoint[] }) {
-  const [period, setPeriod] = useState("1a");
+  const [period, setPeriod] = useState("tudo");
+  const [zoom, setZoom] = useState<[number, number] | null>(null);
   const [log, setLog] = useState(true);
   const [on, setOn] = useState<Record<string, boolean>>({ price: true, cost: true, cum: true, bars: true });
   const [hover, setHover] = useState<number | null>(null);
+  const [full, setFull] = useState(false);
+  const [box, setBox] = useState<{ x0: number; x1: number } | null>(null);
+  const [size, setSize] = useState({ w: 340, h: 360 });
+  const secRef = useRef<HTMLElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const ptrs = useRef(new Map<number, { x: number; y: number }>());
+  const gest = useRef<{ kind: "box" | "pan" | "pinch"; x0: number; a: number; b: number; dist?: number; moved?: boolean } | null>(null);
 
-  const pts = useMemo(() => points.slice(-(PERIODS.find((p) => p[0] === period)?.[2] ?? 252)), [points, period]);
+  const N = points.length;
+  const perDays = PERIODS.find((p) => p[0] === period)?.[2] ?? Infinity;
+  const [a, b]: [number, number] = zoom ?? [Number.isFinite(perDays) ? Math.max(0, N - perDays) : 0, N - 1];
+  const pts = useMemo(() => points.slice(a, b + 1), [points, a, b]);
   const n = pts.length;
-  const x = (i: number) => L + (n < 2 ? 0 : (i / (n - 1)) * (W - L - R));
+
+  // medidas reais em pixels: o texto fica legível no celular e em tela cheia
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = Math.max(280, Math.floor(el.clientWidth));
+      const h = full ? Math.max(300, Math.floor(window.innerHeight - (el.getBoundingClientRect().top + 24))) : Math.round(Math.min(460, Math.max(330, w * 0.95)));
+      setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener("resize", measure);
+    return () => { ro.disconnect(); window.removeEventListener("resize", measure); };
+  }, [full]);
+
+  // tela cheia (real quando o navegador permite; no iPhone vira tela cheia dentro do app)
+  function toggleFull() {
+    const next = !full;
+    setFull(next);
+    try {
+      if (next) void secRef.current?.requestFullscreen?.().catch(() => {});
+      else if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    } catch {}
+  }
+  useEffect(() => {
+    const onFs = () => { if (!document.fullscreenElement) setFull(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(false); };
+    document.addEventListener("fullscreenchange", onFs);
+    window.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("fullscreenchange", onFs); window.removeEventListener("keydown", onKey); };
+  }, []);
+  useEffect(() => {
+    if (!full) return;
+    const o = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = o; };
+  }, [full]);
+
+  const { w: W, h: H } = size;
+  const L = 44, R = 46, TOP = 10, AX = 20, GAP = 10;
+  const usable = H - TOP - AX - GAP;
+  const BH = on.bars ? Math.round(usable * 0.24) : 0;
+  const PH = usable - BH - (on.bars ? GAP : 0);
+  const BT = TOP + PH + GAP;
+  const PW = W - L - R;
+  const x = (i: number) => L + (n < 2 ? 0 : (i / (n - 1)) * PW);
 
   const geo = useMemo(() => {
     const pv = pts.flatMap((p) => [on.price ? p.price : null, on.cost ? p.cost : null]).filter((v): v is number => v !== null && v > 0);
@@ -37,7 +104,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
     const bMax = Math.max(...pts.map((p) => Math.abs(p.net)), 1);
     const by = (v: number) => BT + BH / 2 - (v / bMax) * (BH / 2 - 2);
     return { pMin, pMax, py, cMin, cMax, cy, bMax, by };
-  }, [pts, log, on.price, on.cost]);
+  }, [pts, log, on.price, on.cost, PH, BT, BH]);
 
   const path = (get: (p: ChartPoint) => number | null, y: (v: number) => number) => {
     let d = "", pen = false;
@@ -50,33 +117,106 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
     const v = log ? Math.exp(Math.log(geo.pMin) + t * (Math.log(geo.pMax) - Math.log(geo.pMin))) : geo.pMin + t * (geo.pMax - geo.pMin);
     return { y: geo.py(v), v };
   });
-  const xt = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.min(n - 1, Math.round(t * (n - 1))));
-  const h = hover !== null ? pts[hover] : null;
+  const xt = [0, 0.5, 1].map((t) => Math.min(n - 1, Math.round(t * (n - 1))));
+  const hv = hover !== null ? pts[Math.min(hover, n - 1)] : null;
 
-  function move(e: React.PointerEvent<SVGSVGElement>) {
-    const r = e.currentTarget.getBoundingClientRect();
-    const px = ((e.clientX - r.left) / r.width) * W;
-    setHover(Math.max(0, Math.min(n - 1, Math.round(((px - L) / (W - L - R)) * (n - 1)))));
+  // ---------- zoom ----------
+  const win = () => [a, b] as [number, number];
+  const setWin = (s: number, e: number) => { const [x0, x1] = clampWin(s, e, N); if (x0 <= 0 && x1 >= N - 1) { setZoom(null); setPeriod("tudo"); } else setZoom([x0, x1]); };
+  function zoomBy(factor: number, center = 0.5) {
+    const [s, e] = win();
+    const span = e - s, ns = span * factor, c = s + span * center;
+    setWin(c - ns * center, c + ns * (1 - center));
   }
+  const idxAt = (px: number) => a + Math.round(Math.max(0, Math.min(1, (px - L) / PW)) * (n - 1));
+  const localX = (e: { clientX: number }) => { const r = svgRef.current!.getBoundingClientRect(); return ((e.clientX - r.left) / r.width) * W; };
+
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const c = Math.max(0, Math.min(1, ((((e.clientX - r.left) / r.width) * W) - L) / PW));
+      const [s, en] = [a, b], span = en - s, ns = span * (e.deltaY > 0 ? 1.18 : 0.85), cc = s + span * c;
+      const [x0, x1] = clampWin(cc - ns * c, cc + ns * (1 - c), N);
+      if (x0 <= 0 && x1 >= N - 1) { setZoom(null); setPeriod("tudo"); } else setZoom([x0, x1]);
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  });
+
+  function down(e: React.PointerEvent<SVGSVGElement>) {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    ptrs.current.set(e.pointerId, { x: localX(e), y: e.clientY });
+    if (ptrs.current.size === 2) {
+      const [p, q] = [...ptrs.current.values()];
+      gest.current = { kind: "pinch", x0: (p.x + q.x) / 2, a, b, dist: Math.abs(p.x - q.x) || 1 };
+      setBox(null);
+      return;
+    }
+    const px = localX(e);
+    gest.current = { kind: e.pointerType === "mouse" ? "box" : "pan", x0: px, a, b };
+    if (e.pointerType === "mouse") setBox({ x0: px, x1: px });
+  }
+  function move(e: React.PointerEvent<SVGSVGElement>) {
+    const px = localX(e);
+    if (ptrs.current.has(e.pointerId)) ptrs.current.set(e.pointerId, { x: px, y: e.clientY });
+    const g = gest.current;
+    if (!g) { if (e.pointerType === "mouse") setHover(Math.max(0, Math.min(n - 1, Math.round(((px - L) / PW) * (n - 1))))); return; }
+    if (g.kind === "pinch" && ptrs.current.size >= 2) {
+      const [p, q] = [...ptrs.current.values()];
+      const ratio = (g.dist ?? 1) / (Math.abs(p.x - q.x) || 1);
+      const span = (g.b - g.a) * ratio, c = (((p.x + q.x) / 2) - L) / PW, cc = g.a + (g.b - g.a) * Math.max(0, Math.min(1, c));
+      setWin(cc - span * c, cc + span * (1 - c));
+      g.moved = true;
+      return;
+    }
+    if (g.kind === "box") { setBox({ x0: g.x0, x1: px }); setHover(Math.max(0, Math.min(n - 1, Math.round(((px - L) / PW) * (n - 1))))); g.moved = Math.abs(px - g.x0) > 4; return; }
+    // um dedo: arrasta para andar no tempo se houver zoom; senão só mostra os valores
+    const dx = px - g.x0;
+    if (Math.abs(dx) > 4) g.moved = true;
+    if (zoom) { const span = g.b - g.a; const sh = -(dx / PW) * span; const [x0, x1] = clampWin(g.a + sh, g.b + sh, N); setZoom([x0, x1]); }
+    setHover(Math.max(0, Math.min(n - 1, Math.round(((px - L) / PW) * (n - 1)))));
+  }
+  function up(e: React.PointerEvent<SVGSVGElement>) {
+    const g = gest.current;
+    ptrs.current.delete(e.pointerId);
+    if (g?.kind === "box" && box) {
+      const s = idxAt(Math.min(box.x0, box.x1)), en = idxAt(Math.max(box.x0, box.x1));
+      if (en - s >= MIN_PTS) setWin(s, en);
+    }
+    setBox(null);
+    if (ptrs.current.size === 0) gest.current = null;
+    if (e.pointerType !== "mouse" && ptrs.current.size === 0) setTimeout(() => setHover(null), 1800);
+  }
+  const reset = () => { setZoom(null); setPeriod("tudo"); };
+
   function csv() {
     const rows = ["data;preco_usd;fluxo_usd_mi;fluxo_acumulado_usd_mi;etf_realized_price_proxy_usd", ...pts.map((p) => [p.d, p.price ?? "", p.net, p.cum, p.cost?.toFixed(0) ?? ""].join(";"))];
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["﻿" + rows.join("\n")], { type: "text/csv;charset=utf-8" }));
-    a.download = `ecci-fluxos-${period}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    const el = document.createElement("a");
+    el.href = URL.createObjectURL(new Blob(["﻿" + rows.join("\n")], { type: "text/csv;charset=utf-8" }));
+    el.download = `ecci-fluxos-${pts[0]?.d ?? ""}-${pts[n - 1]?.d ?? ""}.csv`;
+    el.click();
+    URL.revokeObjectURL(el.href);
   }
 
+  const tipW = 188, tipX = hover !== null ? (x(hover) > W / 2 ? L + 6 : W - R - tipW - 6) : 0;
   return (
-    <div>
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-        {PERIODS.map(([k, l]) => <button key={k} className={`btn ${period === k ? "btn-gold" : "btn-ghost"} !px-3 !py-1`} onClick={() => setPeriod(k)}>{l}</button>)}
-        <span className="mx-1 text-line">|</span>
-        <button className={`btn ${log ? "btn-gold" : "btn-ghost"} !px-3 !py-1`} onClick={() => setLog(true)}>Preço log</button>
-        <button className={`btn ${!log ? "btn-gold" : "btn-ghost"} !px-3 !py-1`} onClick={() => setLog(false)}>Preço linear</button>
-        <button className="btn btn-ghost !px-3 !py-1" onClick={csv}>Exportar CSV</button>
+    <section ref={secRef} className={full ? "fixed inset-0 z-50 flex min-w-0 flex-col overflow-auto bg-[#0b1020] p-3" : "min-w-0"}>
+      <div className="mb-2 grid grid-cols-5 gap-1.5 text-xs sm:flex sm:flex-wrap sm:items-center" role="group" aria-label="Período">
+        {PERIODS.map(([k, l]) => <button key={k} type="button" aria-pressed={!zoom && period === k} className={`btn w-full !px-1 !py-1.5 sm:w-auto sm:!px-3 ${!zoom && period === k ? "btn-gold" : "btn-ghost"}`} onClick={() => { setPeriod(k); setZoom(null); }}>{l}</button>)}
       </div>
-      <div className="mb-2 flex flex-wrap gap-3 text-xs">
+      <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
+        <button type="button" onClick={() => zoomBy(1.5)} aria-label="Afastar (zoom out)" title="Afastar" className="btn btn-ghost !h-7 !w-8 !px-0 !py-0 text-base leading-none">−</button>
+        <button type="button" onClick={() => zoomBy(0.67)} aria-label="Aproximar (zoom in)" title="Aproximar" className="btn btn-ghost !h-7 !w-8 !px-0 !py-0 text-base leading-none">+</button>
+        {zoom && <button type="button" onClick={reset} className="btn btn-ghost !px-3 !py-1.5">Desfazer zoom</button>}
+        <button type="button" onClick={toggleFull} aria-pressed={full} className="btn btn-ghost !px-3 !py-1.5" title={full ? "Sair da tela cheia (Esc)" : "Abrir o gráfico em tela cheia"}>{full ? "✕ Sair da tela cheia" : "⛶ Tela cheia"}</button>
+        <button type="button" className={`btn ${log ? "btn-gold" : "btn-ghost"} !px-3 !py-1.5`} onClick={() => setLog(true)}>Preço log</button>
+        <button type="button" className={`btn ${!log ? "btn-gold" : "btn-ghost"} !px-3 !py-1.5`} onClick={() => setLog(false)}>Preço linear</button>
+        <button type="button" className="btn btn-ghost !px-3 !py-1.5" onClick={csv}>Exportar CSV</button>
+      </div>
+      <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
         {SERIES.map((s) => (
           <label key={s.id} className="flex cursor-pointer items-center gap-1.5">
             <input type="checkbox" checked={on[s.id]} onChange={(e) => setOn({ ...on, [s.id]: e.target.checked })} />
@@ -84,34 +224,40 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
           </label>
         ))}
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full touch-pan-y rounded-lg bg-black/40" role="img" aria-label="Preço do Bitcoin, fluxo acumulado e fluxo diário dos ETFs" onPointerMove={move} onPointerLeave={() => setHover(null)}>
-        {ticks.map((t, i) => <g key={i}><line x1={L} x2={W - R} y1={t.y} y2={t.y} stroke="#1f2b4d" /><text x={L - 6} y={t.y + 3} textAnchor="end" fontSize="10" fill="#9fb0d8">{t.v >= 1000 ? `${(t.v / 1000).toFixed(0)}k` : t.v.toFixed(0)}</text></g>)}
-        {on.cum && <><text x={W - R + 6} y={TOP + 8} fontSize="10" fill="#60a5fa">{(geo.cMax / 1000).toFixed(1)} bi</text><text x={W - R + 6} y={TOP + PH} fontSize="10" fill="#60a5fa">{(geo.cMin / 1000).toFixed(1)} bi</text></>}
-        {on.cum && <path d={cumPath} fill="none" stroke="#60a5fa" strokeWidth="1.6" />}
-        {on.cost && <path d={path((p) => p.cost, geo.py)} fill="none" stroke="#fb923c" strokeWidth="1.6" strokeDasharray="4 3" />}
-        {on.price && <path d={path((p) => p.price, geo.py)} fill="none" stroke="#d4af37" strokeWidth="1.8" />}
-        {on.bars && <>
-          <line x1={L} x2={W - R} y1={BT + BH / 2} y2={BT + BH / 2} stroke="#24335f" />
-          {pts.map((p, i) => { const y = geo.by(p.net), z = BT + BH / 2; const bw = Math.max(1, ((W - L - R) / Math.max(n, 1)) * 0.7); return <rect key={i} x={x(i) - bw / 2} width={bw} y={Math.min(y, z)} height={Math.max(0.6, Math.abs(y - z))} fill={p.net >= 0 ? "#34d399" : "#f87171"} />; })}
-          <text x={L - 6} y={BT + 8} textAnchor="end" fontSize="10" fill="#9fb0d8">+{Math.round(geo.bMax)}</text>
-          <text x={L - 6} y={BT + BH} textAnchor="end" fontSize="10" fill="#9fb0d8">−{Math.round(geo.bMax)}</text>
-        </>}
-        {xt.map((i, k) => pts[i] && <text key={k} x={x(i)} y={H - 8} textAnchor={k === 0 ? "start" : k === xt.length - 1 ? "end" : "middle"} fontSize="10" fill="#9fb0d8">{br(pts[i].d)}</text>)}
-        {h && hover !== null && (
-          <g pointerEvents="none">
-            <line x1={x(hover)} x2={x(hover)} y1={TOP} y2={BT + BH} stroke="#e5e7eb" strokeOpacity="0.5" strokeDasharray="3 3" />
-            <g transform={`translate(${x(hover) > W / 2 ? L + 8 : W - R - 214},${TOP + 6})`}>
-              <rect width="206" height="78" rx="6" fill="#0b1226" stroke="#2f4175" />
-              <text x="8" y="15" fontSize="11" fill="#e5e7eb" fontWeight="600">{br(h.d)}</text>
-              <text x="8" y="31" fontSize="10.5" fill="#d4af37">Preço: {h.price ? usd(h.price) : "indisponível"}</text>
-              <text x="8" y="45" fontSize="10.5" fill={h.net >= 0 ? "#34d399" : "#f87171"}>Fluxo: {mi(h.net)}</text>
-              <text x="8" y="59" fontSize="10.5" fill="#60a5fa">Acumulado: {mi(h.cum)}</text>
-              <text x="8" y="73" fontSize="10.5" fill="#fb923c">Proxy: {h.cost ? usd(h.cost) : "indisponível"}</text>
+      <div ref={wrapRef} className={full ? "min-h-0 flex-1" : ""}>
+        <svg ref={svgRef} width={W} height={H} className="block select-none rounded-lg bg-black/40" style={{ touchAction: "pan-y" }} role="img" aria-label="Preço do Bitcoin, fluxo acumulado e fluxo diário dos ETFs"
+          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={(e) => { if (e.pointerType === "mouse" && !gest.current) setHover(null); }} onDoubleClick={reset}>
+          {ticks.map((t, i) => <g key={i}><line x1={L} x2={W - R} y1={t.y} y2={t.y} stroke="#1f2b4d" /><text x={L - 5} y={t.y + 3} textAnchor="end" fontSize="10" fill="#9fb0d8">{t.v >= 1000 ? `${(t.v / 1000).toFixed(0)}k` : t.v.toFixed(0)}</text></g>)}
+          {on.cum && <><text x={W - R + 5} y={TOP + 9} fontSize="10" fill="#60a5fa">{(geo.cMax / 1000).toFixed(1)} bi</text><text x={W - R + 5} y={TOP + PH} fontSize="10" fill="#60a5fa">{(geo.cMin / 1000).toFixed(1)} bi</text></>}
+          {on.cum && <path d={cumPath} fill="none" stroke="#60a5fa" strokeWidth="1.6" />}
+          {on.cost && <path d={path((p) => p.cost, geo.py)} fill="none" stroke="#fb923c" strokeWidth="1.6" strokeDasharray="4 3" />}
+          {on.price && <path d={path((p) => p.price, geo.py)} fill="none" stroke="#d4af37" strokeWidth="1.8" />}
+          {on.bars && <>
+            <line x1={L} x2={W - R} y1={BT + BH / 2} y2={BT + BH / 2} stroke="#24335f" />
+            {pts.map((p, i) => { const y = geo.by(p.net), z = BT + BH / 2; const bw = Math.max(1, (PW / Math.max(n, 1)) * 0.7); return <rect key={i} x={x(i) - bw / 2} width={bw} y={Math.min(y, z)} height={Math.max(0.6, Math.abs(y - z))} fill={p.net >= 0 ? "#34d399" : "#f87171"} />; })}
+            <text x={L - 5} y={BT + 9} textAnchor="end" fontSize="10" fill="#9fb0d8">+{Math.round(geo.bMax)}</text>
+            <text x={L - 5} y={BT + BH} textAnchor="end" fontSize="10" fill="#9fb0d8">−{Math.round(geo.bMax)}</text>
+          </>}
+          {xt.map((i, k) => pts[i] && <text key={k} x={x(i)} y={H - 6} textAnchor={k === 0 ? "start" : k === xt.length - 1 ? "end" : "middle"} fontSize="10" fill="#9fb0d8">{br(pts[i].d)}</text>)}
+          {box && Math.abs(box.x1 - box.x0) > 2 && <rect x={Math.min(box.x0, box.x1)} y={TOP} width={Math.abs(box.x1 - box.x0)} height={PH + (on.bars ? GAP + BH : 0)} fill="#f3d27a" fillOpacity={0.14} stroke="#f3d27a" strokeOpacity={0.7} strokeDasharray="4 3" pointerEvents="none" />}
+          {hv && hover !== null && (
+            <g pointerEvents="none">
+              <line x1={x(Math.min(hover, n - 1))} x2={x(Math.min(hover, n - 1))} y1={TOP} y2={BT + BH} stroke="#e5e7eb" strokeOpacity="0.5" strokeDasharray="3 3" />
+              <g transform={`translate(${tipX},${TOP + 6})`}>
+                <rect width={tipW} height="78" rx="6" fill="#0b1226" stroke="#2f4175" />
+                <text x="8" y="15" fontSize="11" fill="#e5e7eb" fontWeight="600">{br(hv.d)}</text>
+                <text x="8" y="31" fontSize="10.5" fill="#d4af37">Preço: {hv.price ? usd(hv.price) : "indisponível"}</text>
+                <text x="8" y="45" fontSize="10.5" fill={hv.net >= 0 ? "#34d399" : "#f87171"}>Fluxo: {mi(hv.net)}</text>
+                <text x="8" y="59" fontSize="10.5" fill="#60a5fa">Acumulado: {mi(hv.cum)}</text>
+                <text x="8" y="73" fontSize="10.5" fill="#fb923c">Proxy: {hv.cost ? usd(hv.cost) : "indisponível"}</text>
+              </g>
             </g>
-          </g>
-        )}
-      </svg>
-      <p className="mt-1 text-xs text-muted">Passe o dedo ou o mouse sobre o gráfico para ver os valores de cada pregão. Eixo esquerdo: preço (e proxy); eixo direito: fluxo acumulado em US$ bilhões; barras: fluxo diário líquido (US$ milhões).</p>
-    </div>
+          )}
+        </svg>
+      </div>
+      <p className="mt-1 text-xs text-muted">
+        Desde {points[0] ? br(points[0].d) : "—"} (início dos ETFs). Zoom: arraste uma área (mouse), use a roda, os botões + e −, ou faça pinça com dois dedos; com zoom, arraste com um dedo para andar no tempo. Duplo toque/clique volta ao período todo. Eixo esquerdo: preço (e proxy); direito: fluxo acumulado em US$ bilhões; barras: fluxo diário (US$ milhões).
+      </p>
+    </section>
   );
 }
