@@ -1,0 +1,93 @@
+import { cached, fetchJson, type Cached } from "./market";
+import { fetchMetric, sleep } from "./onchain";
+import { epochDay } from "./onchain-defs";
+
+/**
+ * Fontes do 4º pilar (participantes e rotação de capital). Todas gratuitas e públicas; nada é inventado:
+ * se uma fonte não responder, a variável correspondente fica "indisponível" e reduz a confiança.
+ *  - Coin Metrics (comunitária): supply por faixa de saldo e supply nas corretoras. As métricas existentes são
+ *    descobertas pelo catálogo da própria API, porque o plano gratuito pode não ter todas.
+ *  - DefiLlama: oferta total de stablecoins (combustível de compra do mercado).
+ *  - CoinGecko: tesourarias de empresas públicas com Bitcoin e dominância do BTC.
+ */
+
+const CM = "https://community-api.coinmetrics.io/v4";
+export type DayMap = Record<string, Map<number, number>>;
+
+export interface CmFlowRaw { bands: DayMap; exchange: Map<number, number> | null; thresholds: { name: string; btc: number }[]; missing: string[] }
+
+/** "SplyAdrBalNtv1K" → 1000 BTC. */
+export function bandThreshold(metric: string): number | null {
+  const m = /^SplyAdrBalNtv(\d+(?:\.\d+)?)(K|M)?$/.exec(metric);
+  if (!m) return null;
+  return Number(m[1]) * (m[2] === "K" ? 1e3 : m[2] === "M" ? 1e6 : 1);
+}
+
+async function discover(): Promise<{ bands: string[]; exchange: boolean } | null> {
+  try {
+    const res = await fetchJson<{ data?: { metric?: string }[] }>(`${CM}/catalog/asset-metrics?assets=btc`, {}, 30000);
+    const names = (res.data || []).map((x) => x.metric || "");
+    if (!names.length) return null;
+    return { bands: names.filter((n) => bandThreshold(n) !== null), exchange: names.includes("SplyExNtv") };
+  } catch { return null; }
+}
+
+async function loadCm(): Promise<CmFlowRaw> {
+  const found = await discover();
+  const bandNames = found ? found.bands : ["SplyAdrBalNtv1", "SplyAdrBalNtv10", "SplyAdrBalNtv100", "SplyAdrBalNtv1K"];
+  const wantExchange = found ? found.exchange : true;
+  const bands: DayMap = {}, missing: string[] = [];
+  const list = [...bandNames, ...(wantExchange ? ["SplyExNtv"] : [])];
+  if (found && !found.exchange) missing.push("SplyExNtv");
+  let exchange: Map<number, number> | null = null;
+  let first = true;
+  for (const m of list) {
+    if (!first) await sleep(900);
+    first = false;
+    try {
+      const map = await fetchMetric(m);
+      if (map.size === 0) { missing.push(m); continue; }
+      if (m === "SplyExNtv") exchange = map; else bands[m] = map;
+    } catch (e) {
+      if (/HTTP 40[04]/.test(e instanceof Error ? e.message : "")) missing.push(m); else throw e;
+    }
+  }
+  const thresholds = Object.keys(bands).map((name) => ({ name, btc: bandThreshold(name) as number })).sort((a, b) => a.btc - b.btc);
+  return { bands, exchange, thresholds, missing };
+}
+export const getCmFlow = (): Promise<Cached<CmFlowRaw>> => cached<CmFlowRaw>("participantes:cm:v1", 6 * 3600, loadCm);
+
+/** Oferta total de stablecoins em dólar (DefiLlama), por dia. */
+async function loadStable(): Promise<Map<number, number>> {
+  const rows = await fetchJson<{ date?: string | number; totalCirculatingUSD?: { peggedUSD?: number } }[]>("https://stablecoins.llama.fi/stablecoincharts/all", {}, 30000);
+  const out = new Map<number, number>();
+  for (const r of rows) {
+    const t = Number(r.date), v = r.totalCirculatingUSD?.peggedUSD;
+    if (Number.isFinite(t) && typeof v === "number" && Number.isFinite(v) && v > 0) out.set(epochDay(new Date(t * 1000).toISOString().slice(0, 10)), v);
+  }
+  if (out.size < 30) throw new Error("DefiLlama sem histórico de stablecoins");
+  return out;
+}
+export const getStable = (): Promise<Cached<Map<number, number>>> => cached<Map<number, number>>("participantes:stable:v1", 6 * 3600, loadStable);
+
+export interface Treasury { name: string; symbol: string | null; country: string | null; btc: number; valueUsd: number | null; pctSupply: number | null }
+export interface TreasuryData { totalBtc: number | null; totalUsd: number | null; companies: Treasury[] }
+const cgHeaders = (): Record<string, string> => (process.env.COINGECKO_API_KEY ? { "x-cg-demo-api-key": process.env.COINGECKO_API_KEY } : {});
+
+async function loadTreasuries(): Promise<TreasuryData> {
+  const r = await fetchJson<{ total_holdings?: number; total_value_usd?: number; companies?: Record<string, unknown>[] }>("https://api.coingecko.com/api/v3/companies/public_treasury/bitcoin", { headers: cgHeaders() }, 20000);
+  const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+  const companies = (r.companies || []).map((c) => ({ name: String(c.name ?? ""), symbol: c.symbol ? String(c.symbol) : null, country: c.country ? String(c.country) : null, btc: num(c.total_holdings) ?? 0, valueUsd: num(c.total_current_value_usd), pctSupply: num(c.percentage_of_total_supply) }))
+    .filter((c) => c.name && c.btc > 0).sort((a, b) => b.btc - a.btc);
+  if (!companies.length) throw new Error("CoinGecko sem tesourarias");
+  return { totalBtc: num(r.total_holdings), totalUsd: num(r.total_value_usd), companies };
+}
+export const getTreasuries = (): Promise<Cached<TreasuryData>> => cached<TreasuryData>("participantes:treasury:v1", 6 * 3600, loadTreasuries);
+
+async function loadDominance(): Promise<{ btc: number }> {
+  const r = await fetchJson<{ data?: { market_cap_percentage?: { btc?: number } } }>("https://api.coingecko.com/api/v3/global", { headers: cgHeaders() }, 15000);
+  const v = r.data?.market_cap_percentage?.btc;
+  if (typeof v !== "number" || !Number.isFinite(v)) throw new Error("CoinGecko sem dominância");
+  return { btc: v };
+}
+export const getDominance = (): Promise<Cached<{ btc: number }>> => cached<{ btc: number }>("participantes:dominance:v1", 30 * 60, loadDominance);

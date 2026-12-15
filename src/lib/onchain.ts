@@ -19,7 +19,7 @@ interface CmPage {
   next_page_url?: string;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function getPage(url: string): Promise<CmPage> {
   // A API gratuita limita a 10 pedidos a cada 6 segundos (e o limite é por endereço de rede, compartilhado):
@@ -34,7 +34,7 @@ async function getPage(url: string): Promise<CmPage> {
   }
 }
 
-async function fetchMetric(metric: string): Promise<Map<number, number>> {
+export async function fetchMetric(metric: string): Promise<Map<number, number>> {
   const out = new Map<number, number>();
   let url: string | undefined = `${BASE}?assets=btc&metrics=${metric}&frequency=1d&page_size=10000&paging_from=start&start_time=2009-01-03`;
   for (let page = 0; url && page < 6; page++) {
