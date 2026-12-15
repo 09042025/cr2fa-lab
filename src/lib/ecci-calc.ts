@@ -46,7 +46,8 @@ export function issuanceBetween(prev: string | null, end: string): number {
 
 /** Monta a série diária. Linhas sem total (feriado/sem dado) ficam de fora: não se inventa fluxo. */
 export function buildDaily(flows: EtfFlows, priceOf: (date: string) => number | null): Day[] {
-  const rows = flows.rows.filter((r) => r.total !== null && r.date >= ECCI_START).sort((a, b) => a.date.localeCompare(b.date));
+  // Linhas em que nenhum fundo informou valor (feriados e dias sem pregão, que a fonte mostra com total 0,0) ficam de fora: não se inventa fluxo.
+  const rows = flows.rows.filter((r) => r.total !== null && r.date >= ECCI_START && r.flows.some((f) => f !== null)).sort((a, b) => a.date.localeCompare(b.date));
   const out: Day[] = [];
   let prevPrice: number | null = null;
   let prevDate: string | null = null;

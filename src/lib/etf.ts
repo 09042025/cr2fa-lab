@@ -61,3 +61,12 @@ export function getEtfFlows(asset: "btc" | "eth") {
     return parseFarside(await res.text());
   });
 }
+
+/** Histórico completo desde 11/01/2024 (Farside, página "all data"). A página principal mostra só as últimas ~13 sessões. Dias sem negociação vêm com traços e total 0,0. Cache de 3 horas. */
+export function getEtfFlowsAll() {
+  return cached<EtfFlows>("farside:btc:all:v1", 3 * 60 * 60, async () => {
+    const res = await fetch("https://farside.co.uk/bitcoin-etf-flow-all-data/", { headers: { "user-agent": "Mozilla/5.0 (compatible; NizaInvest/1.0)", accept: "text/html" }, signal: AbortSignal.timeout(30000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status} em farside.co.uk (histórico completo)`);
+    return parseFarside(await res.text());
+  });
+}
