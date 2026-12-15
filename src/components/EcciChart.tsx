@@ -151,6 +151,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
   });
 
   function down(e: React.PointerEvent<SVGSVGElement>) {
+    if (e.pointerType === "touch") return; // o toque tem tratamento próprio (abaixo)
     e.currentTarget.setPointerCapture(e.pointerId);
     ptrs.current.set(e.pointerId, { x: localX(e), y: e.clientY });
     if (ptrs.current.size === 2) {
@@ -164,6 +165,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
     if (e.pointerType === "mouse") setBox({ x0: px, x1: px });
   }
   function move(e: React.PointerEvent<SVGSVGElement>) {
+    if (e.pointerType === "touch") return;
     const px = localX(e);
     if (ptrs.current.has(e.pointerId)) ptrs.current.set(e.pointerId, { x: px, y: e.clientY });
     const g = gest.current;
@@ -184,6 +186,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
     setHover(Math.max(0, Math.min(n - 1, Math.round(((px - L) / PW) * (n - 1)))));
   }
   function up(e: React.PointerEvent<SVGSVGElement>) {
+    if (e.pointerType === "touch") return;
     const g = gest.current;
     ptrs.current.delete(e.pointerId);
     if (g?.kind === "box" && box) {
@@ -195,6 +198,61 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
     if (e.pointerType !== "mouse" && ptrs.current.size === 0) setTimeout(() => setHover(null), 1800);
   }
   const reset = () => { setZoom(null); setPeriod("tudo"); };
+
+  // ---------- toque (celular): um dedo percorre os valores; dois dedos fazem pinça (zoom) e arrastam no tempo;
+  // com zoom, um dedo na faixa das datas anda no tempo; toque duplo volta ao período todo ----------
+  type TG = { mode: "scrub" | "pan" | "pinch" | "dead"; x?: number; a: number; b: number; dist?: number; c?: number; t?: number; moved?: boolean };
+  const tg = useRef<TG | null>(null);
+  const lastTap = useRef<{ t: number; x: number } | null>(null);
+  const hideT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tx = (t: { clientX: number }) => { const r = svgRef.current!.getBoundingClientRect(); return ((t.clientX - r.left) / r.width) * W; };
+  const ty = (t: { clientY: number }) => { const r = svgRef.current!.getBoundingClientRect(); return ((t.clientY - r.top) / r.height) * H; };
+  const hoverAt = (px: number) => { if (px >= L - 4 && px <= W - R + 4) setHover(Math.max(0, Math.min(n - 1, Math.round(((px - L) / PW) * (n - 1))))); };
+  function tStart(e: React.TouchEvent<SVGSVGElement>) {
+    if (hideT.current) clearTimeout(hideT.current);
+    const ts = Array.from(e.touches);
+    if (ts.length >= 2) {
+      const x0 = tx(ts[0]), x1 = tx(ts[1]), mid = (x0 + x1) / 2;
+      tg.current = { mode: "pinch", a, b, dist: Math.max(14, Math.abs(x0 - x1)), c: a + (Math.max(0, Math.min(1, (mid - L) / PW))) * (b - a) };
+      setHover(null);
+      return;
+    }
+    const px = tx(ts[0]), py = ty(ts[0]), now = Date.now();
+    const lt = lastTap.current;
+    if (lt && now - lt.t < 350 && Math.abs(px - lt.x) < 40) { lastTap.current = null; reset(); tg.current = { mode: "dead", a, b }; return; }
+    if (zoom && py > H - AX - 6) { tg.current = { mode: "pan", x: px, a, b }; return; }
+    tg.current = { mode: "scrub", x: px, a, b, t: now };
+    hoverAt(px);
+  }
+  function tMove(e: React.TouchEvent<SVGSVGElement>) {
+    const g = tg.current;
+    if (!g || g.mode === "dead") return;
+    const ts = Array.from(e.touches);
+    if (g.mode === "pinch") {
+      if (ts.length < 2) return;
+      const x0 = tx(ts[0]), x1 = tx(ts[1]), mid = (x0 + x1) / 2;
+      const span0 = g.b - g.a, span = Math.min(N - 1, Math.max(MIN_PTS, span0 * ((g.dist as number) / Math.max(14, Math.abs(x0 - x1)))));
+      const frac = Math.max(0, Math.min(1, (mid - L) / PW));
+      const st = (g.c as number) - frac * span;
+      setWin(st, st + span);
+      return;
+    }
+    const px = tx(ts[0]);
+    if (g.mode === "pan") {
+      const shift = -(((px - (g.x as number)) / PW) * (g.b - g.a));
+      setWin(g.a + shift, g.b + shift);
+      return;
+    }
+    if (Math.abs(px - (g.x as number)) > 10) g.moved = true;
+    hoverAt(px);
+  }
+  function tEnd(e: React.TouchEvent<SVGSVGElement>) {
+    const g = tg.current;
+    if (e.touches.length > 0) { if (g?.mode === "pinch") tg.current = { mode: "dead", a, b }; return; }
+    if (g?.mode === "scrub" && !g.moved && Date.now() - (g.t as number) < 300) lastTap.current = { t: Date.now(), x: g.x as number };
+    tg.current = null;
+    hideT.current = setTimeout(() => setHover(null), 2500);
+  }
 
   function csv() {
     const rows = ["data;preco_usd;market_cap_usd;fluxo_usd_mi;fluxo_acumulado_usd_mi;etf_realized_price_proxy_usd", ...pts.map((p) => [p.d, p.price ?? "", p.price && p.sply ? Math.round(p.price * p.sply) : "", p.net, p.cum, p.cost?.toFixed(0) ?? ""].join(";"))];
@@ -298,8 +356,8 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
         </div>
       )}
       <div ref={wrapRef} className={full ? "relative min-h-0 flex-1" : "relative"} style={full ? undefined : { height: size.h }}>
-        <svg ref={svgRef} width={W} height={H} className="absolute left-0 top-0 block select-none rounded-lg bg-black/40" style={{ touchAction: "pan-y" }} role="img" aria-label="Preço do Bitcoin, fluxo acumulado e fluxo diário dos ETFs"
-          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={(e) => { if (e.pointerType === "mouse" && !gest.current) setHover(null); }} onDoubleClick={reset}>
+        <svg ref={svgRef} width={W} height={H} className="absolute left-0 top-0 block select-none rounded-lg bg-black/40" style={{ touchAction: "none" }} role="img" aria-label="Preço do Bitcoin, fluxo acumulado e fluxo diário dos ETFs"
+          onTouchStart={tStart} onTouchMove={tMove} onTouchEnd={tEnd} onTouchCancel={tEnd} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={(e) => { if (e.pointerType === "mouse" && !gest.current) setHover(null); }} onDoubleClick={reset}>
           {ticks.map((t, i) => <g key={i}><line x1={L} x2={W - R} y1={t.y} y2={t.y} stroke="#1f2b4d" /><text x={L - 5} y={t.y + 3} textAnchor="end" fontSize="10" fill="#9fb0d8">{t.v >= 1000 ? `${(t.v / 1000).toFixed(0)}k` : t.v.toFixed(0)}</text></g>)}
           {on.cum && <><text x={W - R + 5} y={TOP + 9} fontSize="10" fill="#60a5fa">{(geo.cMax / 1000).toFixed(1)} bi</text><text x={W - R + 5} y={TOP + PH} fontSize="10" fill="#60a5fa">{(geo.cMin / 1000).toFixed(1)} bi</text></>}
           {on.cum && <path d={cumPath} fill="none" stroke="#60a5fa" strokeWidth="1.6" />}
@@ -320,7 +378,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
         </svg>
       </div>
       <p className={`mt-1 shrink-0 text-xs text-muted ${full ? "max-h-24 overflow-auto" : ""}`}>
-        {live ? <>Preço ao vivo: <b className="text-gold-soft">US$ {live.usd.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}</b> ({live.source}, atualiza a cada 5 s; linha pontilhada dourada no gráfico). Os fluxos dos ETFs são diários. </> : null}Desde {points[0] ? br(points[0].d) : "—"} (início dos ETFs). Zoom: arraste uma área (mouse), use a roda, os botões + e −, ou faça pinça com dois dedos; com zoom, arraste com um dedo para andar no tempo. Duplo toque/clique volta ao período todo. Eixo esquerdo: preço (e proxy); direito: fluxo acumulado em US$ bilhões; barras: fluxo diário (US$ milhões).
+        {live ? <>Preço ao vivo: <b className="text-gold-soft">US$ {live.usd.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}</b> ({live.source}, atualiza a cada 5 s; linha pontilhada dourada no gráfico). Os fluxos dos ETFs são diários. </> : null}Desde {points[0] ? br(points[0].d) : "—"} (início dos ETFs). Zoom: arraste uma área (mouse), use a roda, os botões + e −, ou faça pinça com dois dedos (e arraste os dois para andar no tempo). No celular, um dedo no gráfico mostra os valores de cada dia e, com zoom, um dedo na linha das datas anda no tempo. Duplo toque/clique volta ao período todo. Eixo esquerdo: preço (e proxy); direito: fluxo acumulado em US$ bilhões; barras: fluxo diário (US$ milhões).
       </p>
     </section>
   );
