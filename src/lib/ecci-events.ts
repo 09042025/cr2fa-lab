@@ -26,6 +26,7 @@ export const EVENT_TYPES: EventType[] = [
   { id: "qstart", label: "Início do trimestre", kind: "window", n: 10, desc: "Primeiros 10 pregões de janeiro, abril, julho e outubro.", color: "#14b8a6", source: "Pregões do próprio histórico", studyable: true },
   { id: "qend", label: "Final do trimestre", kind: "window", n: 10, desc: "Últimos 10 pregões de março, junho, setembro e dezembro.", color: "#f97316", source: "Pregões do próprio histórico", studyable: true },
   { id: "yend", label: "Fechamento anual", kind: "window", n: 15, desc: "Últimos 15 pregões de dezembro.", color: "#e879f9", source: "Pregões do próprio histórico", studyable: true },
+  { id: "pce", label: "PCE (inflação preferida do Fed)", kind: "point", n: 3, desc: "Personal Income and Outlays (BEA), 8h30 de Nova York. Só datas futuras conferidas; lista parcial.", color: "#84cc16", source: "bea.gov/news/schedule", studyable: false },
   { id: "cpi", label: "CPI (inflação dos EUA)", kind: "point", n: 3, desc: "Divulgação do índice de preços ao consumidor (8h30 de Nova York).", color: "#eab308", source: "bls.gov/schedule/news_release/cpi.htm", studyable: false },
   { id: "nfp", label: "Payroll (Emprego dos EUA)", kind: "point", n: 3, desc: "Relatório de emprego (Employment Situation, 8h30 de Nova York).", color: "#06b6d4", source: "bls.gov/schedule/news_release/empsit.htm", studyable: false },
 ];
@@ -41,6 +42,9 @@ export const FOMC_DECISIONS = [
 /** Publicações do BLS conferidas na página oficial de cronograma (apenas as futuras; o histórico completo, com os atrasos de 2025, ainda não foi carregado). */
 export const CPI_RELEASES = ["2026-11-10", "2026-12-10", "2027-01-13", "2027-02-11", "2027-03-10", "2027-04-13", "2027-05-12", "2027-06-10", "2027-07-14", "2027-08-11", "2027-09-14", "2027-10-14", "2027-11-10", "2027-12-10"];
 export const NFP_RELEASES = ["2026-11-06", "2026-12-04", "2027-01-08", "2027-02-05", "2027-03-05", "2027-04-02", "2027-05-07", "2027-06-04", "2027-07-02", "2027-08-06", "2027-09-03", "2027-10-08", "2027-11-05", "2027-12-03"];
+
+/** PCE (BEA): apenas as datas de 2027 que apareceram claramente no cronograma oficial. Lista PARCIAL: faltam meses não conferidos. */
+export const PCE_RELEASES = ["2027-02-25", "2027-03-31", "2027-05-27", "2027-07-29", "2027-08-25"];
 
 /* ---------- datas por regra ---------- */
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -109,6 +113,7 @@ export function pointDates(id: string, y0: number, y1: number): string[] {
     case "opex": return optionsExpiries(y0, y1);
     case "f13": return f13Deadlines(y0, y1);
     case "hol": { const out: string[] = []; for (let y = y0; y <= y1; y++) out.push(...nyseHolidays(y)); return out; }
+    case "pce": return PCE_RELEASES;
     case "cpi": return CPI_RELEASES;
     case "nfp": return NFP_RELEASES;
     default: return [];
@@ -125,4 +130,4 @@ export function nyToBrt(date: string, hhmm: string): { ny: string; brt: string }
   const brt = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hour12: false }).format(utc);
   return { ny: hhmm, brt };
 }
-export const EVENT_TIME: Record<string, string | null> = { fomc: "14:00", cpi: "08:30", nfp: "08:30", cme: null, opex: null, f13: null, hol: null };
+export const EVENT_TIME: Record<string, string | null> = { fomc: "14:00", pce: "08:30", cpi: "08:30", nfp: "08:30", cme: null, opex: null, f13: null, hol: null };

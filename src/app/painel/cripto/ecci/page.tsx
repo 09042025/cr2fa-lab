@@ -172,7 +172,7 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
           {/* 5. Calendário institucional e estudos de eventos */}
           <section className="card mb-5 p-4">
             <h2 className="mb-1 font-semibold">Calendário institucional e estudos de eventos</h2>
-            <p className="mb-3 text-xs text-muted">Datas oficiais do Fed (FOMC) e do BLS (CPI e Payroll, 8h30 de Nova York) e datas calculadas por regra pública (vencimentos, 13F, feriados da NYSE). PCE (BEA) ainda indisponível: a fonte oficial não foi conferida. Horários mostrados em Nova York e Brasília.</p>
+            <p className="mb-3 text-xs text-muted">Datas oficiais do Fed (FOMC) e do BLS (CPI e Payroll, 8h30 de Nova York) e datas calculadas por regra pública (vencimentos, 13F, feriados da NYSE). PCE (BEA): só as datas de 2027 conferidas até agora (lista parcial). Horários mostrados em Nova York e Brasília.</p>
             <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
               {EVENT_TYPES.map((e) => <Link key={e.id} href={`/painel/cripto/ecci?ev=${e.id}&cal=${calMonth}`} className={`btn ${evId === e.id ? "btn-gold" : "btn-ghost"} !px-2.5 !py-1`}><span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: e.color }} />{e.label}</Link>)}
             </div>
@@ -323,7 +323,7 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
             <details className="mt-3 text-xs text-muted">
               <summary className="cursor-pointer text-gold-soft">Roteiro das próximas fases</summary>
               <ul className="mt-2 list-disc space-y-1 pl-5">
-                <li>Concluído: calendário institucional e estudos de eventos (FOMC, CPI e Payroll só futuros, CME, opções, 13F, feriados, mês/trimestre/ano). Pendente: PCE e histórico oficial de CPI/Payroll.</li>
+                <li>Concluído: calendário institucional e estudos de eventos (FOMC, CPI e Payroll só futuros, CME, opções, 13F, feriados, mês/trimestre/ano). Pendente: PCE completo e histórico oficial de CPI/Payroll.</li>
                 <li>Backtesting das 16 hipóteses, com validação temporal e comparação com buy and hold.</li>
                 <li>AUM e posições em BTC dos emissores (normalização pelo patrimônio e MVRV proxy real).</li>
                 <li>Integração on-chain, derivativos (CME/CFTC) e liquidez macro.</li>
