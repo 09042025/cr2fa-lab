@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartPoint } from "@/lib/ecci";
 import { useLiveBtc } from "./useLiveBtc";
+import { usdMi } from "@/lib/fmt-usd";
 
 // Períodos em pregões (o gráfico começa em 11/01/2024, início dos ETFs spot). Padrão: Tudo.
 const PERIODS: [string, string, number][] = [["3m", "3 meses", 63], ["6m", "6 meses", 126], ["1a", "1 ano", 252], ["2a", "2 anos", 504], ["tudo", "Tudo", Infinity]];
@@ -15,7 +16,7 @@ const SERIES = [
 const MIN_PTS = 8;
 
 const usd = (v: number) => `US$ ${v.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
-const mi = (v: number) => `${v < 0 ? "−" : ""}US$ ${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mi`;
+const mi = (v: number) => usdMi(v);
 const br = (d: string) => d.split("-").reverse().join("/");
 
 /** Mantém a janela [a,b] (índices) dentro de 0..n-1 sem mudar a largura. */
@@ -224,7 +225,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
   const tone = (v: number | null) => (v === null ? "" : v > 0 ? "text-up" : v < 0 ? "text-down" : "");
   const pc = (v: number) => `${sgn(v)}${Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
   const usdS = (v: number) => `${sgn(v)}US$ ${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
-  const miS = (v: number) => `${sgn(v)}US$ ${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mi`;
+  const miS = (v: number) => usdMi(v, true);
 
   return (
     <section ref={secRef} className={full ? "fixed inset-0 z-50 flex min-w-0 flex-col overflow-hidden bg-[#0b1020] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" : "min-w-0"}>
@@ -262,7 +263,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
           <div className="rounded-lg border border-line bg-panel-2 p-2.5">
             <p className="text-[10px] uppercase tracking-wide text-muted">Fluxo líquido dos ETFs no período · {n} pregões</p>
             <p className={`mt-0.5 text-base font-semibold ${tone(sum.flow)}`}>{miS(sum.flow)}{sum.pF !== null ? ` (${pc(sum.pF)})` : ""}</p>
-            <p className="text-[11px] text-muted">{sum.flow >= 0 ? "Entrou" : "Saiu"} no período{sum.pF !== null ? ` · ${pc(sum.pF)} sobre o acumulado de US$ ${Math.round(sum.base).toLocaleString("pt-BR")} mi no início` : " · % indisponível: o acumulado era zero no início (começo dos ETFs)"} · acumulado no fim: US$ {Math.round(sum.cumEnd).toLocaleString("pt-BR")} mi</p>
+            <p className="text-[11px] text-muted">{sum.flow >= 0 ? "Entrou" : "Saiu"} no período{sum.pF !== null ? ` · ${pc(sum.pF)} sobre o acumulado de ${usdMi(sum.base)} no início` : " · % indisponível: o acumulado era zero no início (começo dos ETFs)"} · acumulado no fim: {usdMi(sum.cumEnd)}</p>
           </div>
         </div>
       )}

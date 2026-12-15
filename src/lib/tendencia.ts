@@ -5,6 +5,7 @@
  * Só usa dados conhecidos até cada data (sem look-ahead); dado ausente reduz a confiança e nunca vira zero.
  */
 import { sma, type Series, type Base, computeIndicators, isAvailable } from "./onchain-calc";
+import { usdMi } from "./fmt-usd";
 import { type Day, percentile, sumWin, zScore, divergence, supplyPressure, realizedProxy, breadth } from "./ecci-calc";
 
 export const TENDENCIA_VERSION = "0.1.0";
@@ -235,7 +236,7 @@ export function etfPillar(days: Day[], funds: string[]): Pillar {
   const pctSig = (sums: Series): Series => sums.map((x, i) => { if (x === null) return null; const hist = sums.slice(0, i + 1).filter((y): y is number => y !== null); const q = percentile(hist, x); return q === null ? null : (2 * q) / 100 - 1; });
   for (const [w, wt] of [[5, 0.5], [21, 1], [63, 1]] as const) {
     const sums: Series = nets.map((_, i) => sumWin(nets, i, w));
-    defs.push(vs(`flow${w}`, `Fluxo acumulado em ${w} pregões (percentil histórico)`, G1, wt, "percentil alto = favorável; baixo = desfavorável", sums, pctSig(sums), (x) => `US$ ${nf(0)(x)} mi`));
+    defs.push(vs(`flow${w}`, `Fluxo acumulado em ${w} pregões (percentil histórico)`, G1, wt, "percentil alto = favorável; baixo = desfavorável", sums, pctSig(sums), (x) => usdMi(x)));
   }
   defs.push(v("z63", "Z-score do fluxo diário (63 pregões)", G1, 0.75, "+2 = +1; −2 = −1", nets.map((_, i) => zScore(nets, i, 63)), (x) => clamp(x / 2), nf(2)));
   const streak: Series = []; let run = 0;

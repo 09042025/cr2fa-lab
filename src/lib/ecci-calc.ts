@@ -5,6 +5,7 @@
  * Tudo que depende de dado que não temos (AUM, BTC mantido, 13F, CME, macro) fica "indisponível", nunca simulado.
  */
 import type { EtfFlows } from "./etf";
+import { usdMi } from "./fmt-usd";
 
 export const ECCI_VERSION = "0.1.0-parcial";
 export const ECCI_START = "2024-01-11"; // início dos ETFs spot de Bitcoin dos EUA
@@ -238,7 +239,7 @@ export const bandOf = (s: number) => BANDS.find(([m]) => s < m)![1];
 
 /** ECCI Cycle Risk, parcial: usa só os componentes com dado real; os pesos são os do protocolo (hipótese, não validados) e são renormalizados. */
 export interface CycleExt { macro?: { score: number | null; note: string; value?: string | null } | null; deriv?: { score: number | null; note: string; value?: string | null } | null }
-const miTxt = (v: number) => `${v < 0 ? "−" : ""}US$ ${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mi`;
+const miTxt = (v: number) => usdMi(v);
 const pcTxt = (v: number, d = 1) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d })}%`;
 export function cycleRisk(days: Day[], funds: string[], ext: CycleExt = {}): { score: number | null; components: Component[]; confidence: number } {
   const i = days.length - 1;
@@ -378,7 +379,7 @@ export function summarize(days: Day[], funds: string[], ext: CycleExt = {}): Ecc
 }
 
 /* ---------- Market Intelligence: regras determinísticas, cada frase aponta o indicador que a sustenta ---------- */
-const usdmi = (v: number) => `${v < 0 ? "−" : ""}US$ ${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mi`;
+const usdmi = (v: number) => usdMi(v);
 const nb = (v: number, d = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 
 export function intelligence(s: EcciSummary): { text: string; ref: string }[] {
