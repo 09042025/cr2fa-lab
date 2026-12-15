@@ -104,6 +104,21 @@ export const INDICATORS: IndicatorDef[] = [
     desc: "Média do preço diário nos últimos 1.400 dias (cerca de 200 semanas). Nos fundos de bear market anteriores, o preço tocou ou ficou abaixo dessa linha.",
   },
   {
+    id: "wma300", name: "Média móvel de 300 semanas", group: "price", axis: "price", scale: "log", fmt: "usd", needs: [],
+    lines: [{ label: "MM 300 semanas" }],
+    desc: "Média do preço diário nos últimos 2.100 dias (cerca de 300 semanas). Só aparece depois que o histórico de preço completa essa janela; quanto maior a média, mais lenta ela é e mais raramente o preço chega perto dela.",
+  },
+  {
+    id: "wma400", name: "Média móvel de 400 semanas", group: "price", axis: "price", scale: "log", fmt: "usd", needs: [],
+    lines: [{ label: "MM 400 semanas" }],
+    desc: "Média do preço diário nos últimos 2.800 dias (cerca de 400 semanas). Só aparece depois que o histórico de preço completa essa janela; quanto maior a média, mais lenta ela é e mais raramente o preço chega perto dela.",
+  },
+  {
+    id: "wma500", name: "Média móvel de 500 semanas", group: "price", axis: "price", scale: "log", fmt: "usd", needs: [],
+    lines: [{ label: "MM 500 semanas" }],
+    desc: "Média do preço diário nos últimos 3.500 dias (cerca de 500 semanas). Só aparece depois que o histórico de preço completa essa janela; quanto maior a média, mais lenta ela é e mais raramente o preço chega perto dela.",
+  },
+  {
     id: "dma200", name: "Média móvel de 200 dias", group: "price", axis: "price", scale: "log", fmt: "usd", needs: [],
     lines: [{ label: "MM 200 dias" }],
     desc: "Média simples do preço nos últimos 200 dias. Referência de tendência de médio prazo: preço acima dela indica tendência de alta.",
@@ -174,7 +189,7 @@ export const PRESETS: { label: string; ids: string[] }[] = [
   { label: "Fundo de ciclo", ids: ["realized_price", "wma200", "mvrv"] },
   { label: "Detentores", ids: ["sth_realized_price", "lth_realized_price", "sth_mvrv"] },
   { label: "Mineradores", ids: ["difficulty_model", "pow_osc", "hash_ribbons"] },
-  { label: "Modelos de preço", ids: ["power_law", "wma200", "mayer"] },
+  { label: "Modelos de preço", ids: ["power_law", "wma200", "wma300", "wma400", "wma500", "mayer"] },
 ];
 
 /** Lê "a,b,c" e devolve só ids válidos, sem repetição, até o limite (padrão: o do plano Grátis). */
