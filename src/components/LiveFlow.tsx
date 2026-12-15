@@ -91,20 +91,10 @@ export function LiveFlowPanel({ structural }: { structural: number | null }) {
   );
 }
 
-/** Conclusão recalculada ao vivo (os 4 pilares, com o 4º atualizado). */
-export function LiveConclusion({ scores }: { scores: ServerScores }) {
+/** Parte da conclusão do topo recalculada ao vivo (os 4 pilares, com o 4º atualizado): o medidor ou o texto com a nota. */
+export function LiveHeadline({ scores, part }: { scores: ServerScores; part: "gauge" | "text" }) {
   const s = useLiveFlow();
   const r = liveFinal(scores, s.score);
-  return (
-    <div className="rounded-xl border border-gold/40 bg-panel-2 p-3">
-      <div className="mb-1 flex items-center justify-between"><h3 className="text-sm font-semibold">Conclusão ao vivo</h3><StatusDot status={s.status} /></div>
-      <div className="grid items-center gap-2 sm:grid-cols-[200px_1fr]">
-        <TrendGauge score={r.score} band={r.band} size="sm" />
-        <div className="text-xs text-muted">
-          <p className="text-sm text-white"><b className={tone(r.score)}>{r.band ?? "indisponível"}</b>{r.score !== null && <span className="text-muted"> · nota {nb(r.score)} de 100</span>}</p>
-          <p>4º pilar agora: <b className={tone(r.flow)}>{r.flow === null ? "—" : nb(r.flow)}</b>{s.score === null ? " (só a parte diária; ao vivo ainda sem dados)" : " (diário + ao vivo)"}. Atualiza a cada segundo.</p>
-        </div>
-      </div>
-    </div>
-  );
+  if (part === "gauge") return <TrendGauge score={r.score} band={r.band} />;
+  return <p className="text-base"><b className={tone(r.score)}>{r.band ?? "indisponível"}</b>{r.score !== null && <span className="text-muted"> · nota {nb(r.score)} de 100</span>}<span className="ml-2 inline-flex items-center gap-1 text-[11px] text-muted"><span className={`h-2 w-2 rounded-full ${s.status === "ao vivo" ? "animate-pulse bg-up" : "bg-down"}`} />{s.status === "ao vivo" ? "atualiza ao vivo" : "ao vivo indisponível"}</span></p>;
 }
