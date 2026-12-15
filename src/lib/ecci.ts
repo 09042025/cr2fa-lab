@@ -2,6 +2,7 @@ import { getEtfFlows } from "./etf";
 import { getBtcOnchain } from "./onchain";
 import { epochDay } from "./onchain-defs";
 import { buildDaily, realizedProxy, summarize, fundRanking, intelligence, weekdayByMonth, weekOfMonthByWeekday, yearByMonth, type Day } from "./ecci-calc";
+import { studyAll } from "./ecci-study";
 import type { Cached } from "./market";
 
 export interface ChartPoint { d: string; price: number | null; net: number; cum: number; cost: number | null }
@@ -26,6 +27,7 @@ export async function loadEcci() {
     etf, chain, ready: true as const, summary, chart, funds,
     ranking: fundRanking(days, funds),
     intel: intelligence(summary),
+    studies: studyAll(days),
     seasonal: { weekdayMonth: weekdayByMonth(days), weekMonth: weekOfMonthByWeekday(days), yearMonth: yearByMonth(days) },
   };
 }

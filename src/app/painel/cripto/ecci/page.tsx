@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { loadEcci } from "@/lib/ecci";
+import { MIN_SAMPLE } from "@/lib/ecci-study";
 import { ECCI_VERSION, WINDOWS, Z_WINDOWS, WEEKDAYS, REGIME_LABEL, type Regime } from "@/lib/ecci-calc";
+import { EVENT_TYPES, EVENT_TIME, eventType, pointDates, nyToBrt } from "@/lib/ecci-events";
 import { EcciChart } from "@/components/EcciChart";
 import { Gauge, Heatmap, Stat, miFmt } from "@/components/EcciParts";
 import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
@@ -13,7 +15,7 @@ const br = (iso: string) => iso.split("-").reverse().join("/");
 const tone = (v: number | null) => (v === null ? "muted" : v < 0 ? "down" : "up") as "up" | "down" | "muted";
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
-export default async function EcciPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
+export default async function EcciPage({ searchParams }: { searchParams: Promise<{ m?: string; ev?: string; cal?: string }> }) {
   const user = await requireUser();
   const isPro = user.plan === "pro";
   const sp = await searchParams;
@@ -37,6 +39,22 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
     );
   }
   const s = d.summary;
+  const today = new Date().toISOString().slice(0, 10);
+  const evId = EVENT_TYPES.some((e) => e.id === sp.ev) ? (sp.ev as string) : "fomc";
+  const ev = eventType(evId);
+  const study = d.studies.find((x) => x.id === evId) ?? null;
+  const calMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.cal ?? "") ? (sp.cal as string) : today.slice(0, 7);
+  const cy = +calMonth.slice(0, 4), cm = +calMonth.slice(5);
+  const shiftMonth = (ym: string, k: number) => { const t = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5) - 1 + k, 1)); return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}`; };
+  const byDate = new Map<string, string[]>();
+  for (const e of EVENT_TYPES.filter((x) => x.kind === "point")) for (const dt of pointDates(e.id, cy - 1, cy + 1)) { if (dt.slice(0, 7) !== calMonth) continue; byDate.set(dt, [...(byDate.get(dt) ?? []), e.id]); }
+  const first = new Date(Date.UTC(cy, cm - 1, 1)).getUTCDay(), dim = new Date(Date.UTC(cy, cm, 0)).getUTCDate();
+  const grid: ({ day: number; date: string } | null)[] = [...Array(first).fill(null), ...Array.from({ length: dim }, (_, k) => ({ day: k + 1, date: `${calMonth}-${String(k + 1).padStart(2, "0")}` }))];
+  const horizon = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
+  const upcoming = EVENT_TYPES.filter((x) => x.kind === "point").flatMap((e) => pointDates(e.id, +today.slice(0, 4), +horizon.slice(0, 4)).filter((dt) => dt >= today && dt <= horizon).map((dt) => {
+    const t = EVENT_TIME[e.id]; const tm = t ? nyToBrt(dt, t) : null;
+    return { date: dt, id: e.id, time: tm ? `${tm.ny} NY · ${tm.brt} Brasília` : null };
+  })).sort((a, b) => a.date.localeCompare(b.date));
   const priceNote = d.chain.data ? `fechamento diário (UTC) de ${br(s.lastDate)}` : "indisponível";
 
   return (
@@ -151,10 +169,72 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
             </div>
           </section>
 
-          {/* 5. Calendário (próxima fase) */}
+          {/* 5. Calendário institucional e estudos de eventos */}
           <section className="card mb-5 p-4">
-            <h2 className="mb-1 font-semibold">Calendário institucional</h2>
-            <p className="text-sm text-muted">Indisponível nesta versão. FOMC, CPI, Payroll, PCE, vencimentos da CME e divulgação dos formulários 13F exigem fontes oficiais com datas verificadas; para não exibir data inventada, o calendário entra na próxima fase (calendário e estudos de eventos).</p>
+            <h2 className="mb-1 font-semibold">Calendário institucional e estudos de eventos</h2>
+            <p className="mb-3 text-xs text-muted">Datas oficiais do Fed (FOMC) e do BLS (CPI e Payroll, 8h30 de Nova York) e datas calculadas por regra pública (vencimentos, 13F, feriados da NYSE). PCE (BEA) ainda indisponível: a fonte oficial não foi conferida. Horários mostrados em Nova York e Brasília.</p>
+            <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
+              {EVENT_TYPES.map((e) => <Link key={e.id} href={`/painel/cripto/ecci?ev=${e.id}&cal=${calMonth}`} className={`btn ${evId === e.id ? "btn-gold" : "btn-ghost"} !px-2.5 !py-1`}><span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: e.color }} />{e.label}</Link>)}
+            </div>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div>
+                <div className="mb-2 flex items-center justify-between text-sm">
+                  <Link href={`/painel/cripto/ecci?ev=${evId}&cal=${shiftMonth(calMonth, -1)}`} className="btn btn-ghost !px-2.5 !py-1">‹</Link>
+                  <b>{MONTHS[+calMonth.slice(5) - 1]} de {calMonth.slice(0, 4)}</b>
+                  <Link href={`/painel/cripto/ecci?ev=${evId}&cal=${shiftMonth(calMonth, 1)}`} className="btn btn-ghost !px-2.5 !py-1">›</Link>
+                </div>
+                <div className="grid grid-cols-7 gap-1 text-center text-[11px]">
+                  {["D", "S", "T", "Q", "Q", "S", "S"].map((w, i) => <div key={i} className="text-muted">{w}</div>)}
+                  {grid.map((c, i) => c === null ? <div key={i} /> : (
+                    <div key={i} className={`min-h-[42px] rounded border p-1 ${c.date === today ? "border-gold" : "border-line"}`}>
+                      <div className="text-muted">{c.day}</div>
+                      <div className="flex flex-wrap justify-center gap-0.5">{(byDate.get(c.date) ?? []).map((id) => <span key={id} title={eventType(id)?.label} className="h-1.5 w-1.5 rounded-full" style={{ background: eventType(id)?.color }} />)}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <h3 className="mb-1 text-sm font-semibold">Próximos eventos (60 dias)</h3>
+                {upcoming.length === 0 ? <p className="text-xs text-muted">Nenhum evento com data conferida neste período.</p> : (
+                  <ul className="space-y-1 text-xs">
+                    {upcoming.map((u) => (
+                      <li key={u.date + u.id} className="flex items-center justify-between gap-2 border-t border-line pt-1">
+                        <span><span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: eventType(u.id)?.color }} />{br(u.date)} · {eventType(u.id)?.label}</span>
+                        <span className="text-muted">{u.time ?? "—"}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+            {ev && (
+              <div className="mt-4 border-t border-line pt-3">
+                <h3 className="text-sm font-semibold">Estudo: {ev.label}</h3>
+                <p className="mb-2 text-xs text-muted">{ev.desc} Fonte da data: {ev.source}.</p>
+                {!ev.studyable || !study ? (
+                  <p className="text-sm text-muted">Estudo estatístico indisponível para este evento: o histórico oficial completo de datas (2024–2026, com os atrasos do shutdown de 2025) ainda não foi conferido. Nada foi estimado.</p>
+                ) : (
+                  <>
+                    {study.insufficient && <p className="mb-2 rounded border border-gold/40 p-2 text-xs text-gold-soft">Amostra insuficiente: {study.n} ocorrência(s) (mínimo {MIN_SAMPLE}). Leia como descrição, não como padrão estatístico.</p>}
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[520px] text-xs">
+                        <thead><tr className="text-left text-muted"><th className="py-1">Medida</th><th>n</th><th>Média</th><th>Mediana</th><th>% positivos</th><th>Desvio</th><th>IC 95% (±)</th></tr></thead>
+                        <tbody>
+                          {([["Fluxo médio antes (US$ mi/dia)", study.pre], ev.kind === "point" ? ["Fluxo no dia do evento (US$ mi)", study.day0] : null, [ev.kind === "point" ? "Fluxo médio depois (US$ mi/dia)" : "Fluxo médio na janela (US$ mi/dia)", study.post], ["Retorno do BTC (%)", study.ret]] as ([string, typeof study.pre] | null)[]).filter((r): r is [string, typeof study.pre] => !!r).map(([l, st]) => (
+                            <tr key={l} className="border-t border-line"><td className="py-1">{l}</td><td>{st.n}</td><td>{nb(st.mean, 1)}</td><td>{nb(st.median, 1)}</td><td>{st.pos === null ? "indisponível" : `${nb(st.pos, 0)}%`}</td><td>{nb(st.sd, 1)}</td><td>{nb(st.ci, 1)}</td></tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <p className="mt-2 text-[11px] text-muted">Referência: média diária de todos os pregões desde o início dos ETFs = US$ {nb(study.baseline, 1)} mi. {ev.kind === "point" ? `Janela: ${ev.n} pregões antes e depois; retorno do BTC medido do dia do evento até ${ev.n} pregões depois.` : `Janela de ${ev.n} pregões; “antes” são os ${ev.n} pregões anteriores à janela.`} Só entram ocorrências com a janela completa. Correlação não é causalidade.</p>
+                    <details className="mt-2 text-xs"><summary className="cursor-pointer text-muted">Ver cada ocorrência ({study.rows.length})</summary>
+                      <div className="mt-1 max-h-60 overflow-auto"><table className="w-full"><thead><tr className="text-left text-muted"><th>Data</th><th>Antes</th><th>Evento</th><th>Depois</th><th>BTC %</th></tr></thead><tbody>
+                        {[...study.rows].reverse().map((r) => <tr key={r.date} className="border-t border-line"><td>{br(r.date)}</td><td>{nb(r.pre, 1)}</td><td>{nb(r.day0, 1)}</td><td>{nb(r.post, 1)}</td><td>{nb(r.ret, 1)}</td></tr>)}
+                      </tbody></table></div></details>
+                  </>
+                )}
+              </div>
+            )}
           </section>
 
           {/* 6. Sazonalidade */}
@@ -243,7 +323,7 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
             <details className="mt-3 text-xs text-muted">
               <summary className="cursor-pointer text-gold-soft">Roteiro das próximas fases</summary>
               <ul className="mt-2 list-disc space-y-1 pl-5">
-                <li>Calendário institucional e estudos de eventos (FOMC, CPI, Payroll, PCE, CME, 13F).</li>
+                <li>Concluído: calendário institucional e estudos de eventos (FOMC, CPI e Payroll só futuros, CME, opções, 13F, feriados, mês/trimestre/ano). Pendente: PCE e histórico oficial de CPI/Payroll.</li>
                 <li>Backtesting das 16 hipóteses, com validação temporal e comparação com buy and hold.</li>
                 <li>AUM e posições em BTC dos emissores (normalização pelo patrimônio e MVRV proxy real).</li>
                 <li>Integração on-chain, derivativos (CME/CFTC) e liquidez macro.</li>
