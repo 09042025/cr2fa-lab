@@ -2,6 +2,8 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { loadEcci } from "@/lib/ecci";
 import { runBacktests, PERIODS, HORIZONS, MIN_N } from "@/lib/ecci-backtest";
+import { benchmarks, walkForward, COST } from "@/lib/ecci-bench";
+import { getMacro } from "@/lib/fred";
 import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +16,7 @@ const vTone = (v: string) => (v.startsWith("Evidência a favor") ? "text-up" : v
 export default async function BacktestPage() {
   const user = await requireUser();
   const isPro = user.plan === "pro";
-  const d = await loadEcci();
+  const [d, macro] = await Promise.all([loadEcci(), getMacro()]);
   const head = (
     <>
       <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-soft">NIZA INVEST RESEARCH</p>
@@ -23,7 +25,9 @@ export default async function BacktestPage() {
   );
   if (!isPro) return <>{head}<Locked feature="Backtesting do ECCI" text="Testes estatísticos das hipóteses sobre fluxos dos ETFs e preço do Bitcoin no plano Premium." /></>;
   if (!d.ready) return <>{head}<DataStatus result={d.etf} source="Farside Investors (fluxos dos ETFs)" /><p className="card p-4 text-sm text-muted">Sem dados suficientes agora. Nada é simulado.</p></>;
-  const r = runBacktests(d.days);
+  const r = runBacktests(d.days, macro.data);
+  const bench = benchmarks(d.days);
+  const wf = walkForward(d.days);
   if (!r) return <>{head}<p className="card p-4 text-sm text-muted">Histórico curto demais para testar (menos de 120 pregões).</p></>;
 
   const counts = { favor: 0, contra: 0, none: 0 };
@@ -39,10 +43,38 @@ export default async function BacktestPage() {
           <li>Sem look-ahead: o sinal do dia t só vale para entrada no fechamento de t+1 (o fluxo sai depois do fechamento).</li>
           <li>Eventos sobrepostos são removidos (separação mínima igual ao horizonte). Amostra abaixo de {MIN_N} é marcada como insuficiente.</li>
           <li>Períodos: {PERIODS.calib}; {PERIODS.eval}; {PERIODS.prosp} (ainda sem dados). 2026 já pode ter influenciado as hipóteses.</li>
-          <li>Não incluídos: custos, slippage, benchmarks de estratégia (buy and hold, DCA, média de 200 dias), bootstrap em blocos e walk-forward. Ficam para a próxima etapa; hoje o motor compara cada condição com o comportamento médio de todos os dias.</li>
+          <li>Os testes de hipótese comparam cada condição com o comportamento médio de todos os dias; custos, benchmarks, walk-forward e bootstrap em blocos estão nas seções abaixo.</li>
           <li>Correlação não é causalidade. “Evidência” aqui significa diferença estatística no passado, não sinal de compra ou venda.</li>
         </ul>
       </section>
+
+      <section className="card mb-3 p-4">
+        <h2 className="mb-1 font-semibold">Benchmarks (com custos)</h2>
+        {!bench ? <p className="text-sm text-muted">Histórico curto demais.</p> : (
+          <>
+            <p className="mb-2 text-xs text-muted">De {br(bench.from)} a {br(bench.to)}. Custo de {f((COST.fee + COST.slippage) * 100, 2)}% por troca (taxa + slippage). Posição aberta no fechamento seguinte ao sinal. Regras fixas, sem otimização de parâmetros.</p>
+            <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-xs">
+              <thead><tr className="text-left text-muted"><th className="py-1">Estratégia</th><th>Retorno total %</th><th>Anualizado %</th><th>Volatilidade %</th><th>Sharpe</th><th>Queda máx. %</th><th>Tempo posicionado %</th><th>Trocas</th></tr></thead>
+              <tbody>{bench.perfs.map((p) => <tr key={p.name} className="border-t border-line"><td className="py-1">{p.name}{p.note && <div className="text-[10px] text-muted">{p.note}</div>}</td><td>{f(p.total, 1)}</td><td>{f(p.annual, 1)}</td><td>{f(p.vol, 1)}</td><td>{f(p.sharpe)}</td><td>{f(p.maxDD, 1)}</td><td>{f(p.exposure, 0)}</td><td>{p.trades ?? "—"}</td></tr>)}</tbody>
+            </table></div>
+          </>
+        )}
+      </section>
+      <section className="card mb-3 p-4">
+        <h2 className="mb-1 font-semibold">Walk-forward: o fluxo dos ETFs como regra de posição</h2>
+        {!wf ? <p className="text-sm text-muted">Histórico curto demais para validar (mínimo de 252 pregões de treino mais dois blocos de teste).</p> : (
+          <>
+            <p className="mb-2 text-xs text-muted">Treino expansivo escolhe a janela (5, 10, 21 ou 63 pregões) com melhor Sharpe; a escolha vale só para os 63 pregões seguintes, nunca vistos no treino. Só os resultados fora da amostra entram abaixo.</p>
+            <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-xs">
+              <thead><tr className="text-left text-muted"><th className="py-1">Série</th><th>Retorno total %</th><th>Anualizado %</th><th>Sharpe</th><th>Queda máx. %</th><th>Tempo posicionado %</th></tr></thead>
+              <tbody>{[wf.oos, wf.hold].map((p) => <tr key={p.name} className="border-t border-line"><td className="py-1">{p.name}</td><td>{f(p.total, 1)}</td><td>{f(p.annual, 1)}</td><td>{f(p.sharpe)}</td><td>{f(p.maxDD, 1)}</td><td>{f(p.exposure, 0)}</td></tr>)}</tbody>
+            </table></div>
+            {wf.boot ? <p className="mt-2 text-xs">Diferença na média diária (estratégia − comprar e manter): {f(wf.boot.diff * 100, 3)}% ao pregão, IC 95% por bootstrap em blocos de 21 pregões: {f(wf.boot.lo * 100, 3)}% a {f(wf.boot.hi * 100, 3)}%; probabilidade de ser positiva: {f(wf.boot.pPos * 100, 0)}%. {wf.boot.lo <= 0 && wf.boot.hi >= 0 ? "O intervalo inclui zero: sem evidência de que a regra supere comprar e manter." : wf.boot.lo > 0 ? "O intervalo é todo positivo." : "O intervalo é todo negativo: a regra ficou abaixo de comprar e manter."}</p> : <p className="mt-2 text-xs text-muted">Bootstrap indisponível: amostra fora da amostra curta demais.</p>}
+            <details className="mt-2 text-xs"><summary className="cursor-pointer text-muted">Janela escolhida em cada bloco ({wf.folds.length})</summary><ul className="mt-1">{wf.folds.map((x) => <li key={x.from}>{br(x.from)} a {br(x.to)}: {x.chosen} pregões (Sharpe no treino {f(x.trainSharpe)})</li>)}</ul></details>
+          </>
+        )}
+      </section>
+      <DataStatus result={macro} source="FRED (S&P 500 e liquidez do Fed)" />
 
       {r.hypotheses.map((h) => (
         <section key={h.id} className="card mb-3 p-4">
@@ -68,6 +100,15 @@ export default async function BacktestPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+          {h.corrs && (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[480px] text-xs">
+                <thead><tr className="text-left text-muted"><th className="py-1">Medida</th><th>n</th><th>Pearson</th><th>Spearman</th><th>p (sem correção)</th></tr></thead>
+                <tbody>{h.corrs.map((c) => <tr key={c.label} className="border-t border-line"><td className="py-1">{c.label}</td><td>{c.n}</td><td>{f(c.pearson)}</td><td>{f(c.spearman)}</td><td>{pf(c.p)}</td></tr>)}</tbody>
+              </table>
+              {h.corrs.some((c) => c.insufficient) && <p className="mt-1 text-xs text-gold-soft">Amostra insuficiente (menos de {MIN_N} trimestres): leia como descrição, não como padrão.</p>}
             </div>
           )}
           {h.lags && (

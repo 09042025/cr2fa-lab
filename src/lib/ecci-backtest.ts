@@ -6,6 +6,7 @@
 import { type Day, mean, median, sd, zScore, divergence, realizedProxy } from "./ecci-calc";
 import { pointDates } from "./ecci-events";
 import { windowGroups } from "./ecci-study";
+import { asOf, type Macro } from "./fred";
 
 export const HORIZONS = [1, 5, 10, 21, 63] as const;
 export const MIN_N = 8;
@@ -99,7 +100,8 @@ export interface TestResult {
   periods: Record<keyof typeof PERIODS, PeriodCell>;
   verdict: string;
 }
-export interface Hypothesis { id: string; title: string; status: "testada" | "parcial" | "indisponível"; note: string; tests: TestResult[]; lags?: LagRow[] }
+export interface CorrRow { label: string; n: number; pearson: number | null; spearman: number | null; p: number | null; insufficient: boolean }
+export interface Hypothesis { id: string; title: string; status: "testada" | "parcial" | "indisponível"; note: string; tests: TestResult[]; lags?: LagRow[]; corrs?: CorrRow[] }
 export interface LagRow { k: number; pearson: number | null; spearman: number | null; sig: boolean }
 
 interface Sample { dates: string[]; vals: number[] }
@@ -155,7 +157,7 @@ export function lagCorrelations(days: Day[], maxLag = 5): LagRow[] {
 
 const UNAVAILABLE = (id: string, title: string, note: string): Hypothesis => ({ id, title, status: "indisponível", note, tests: [] });
 
-export function runBacktests(days: Day[]): { hypotheses: Hypothesis[]; n: number; first: string; last: string } | null {
+export function runBacktests(days: Day[], macro: Macro | null = null): { hypotheses: Hypothesis[]; n: number; first: string; last: string } | null {
   if (days.length < 120) return null;
   const nets = days.map((d) => d.net);
   const y0 = +days[0].date.slice(0, 4), y1 = +days[days.length - 1].date.slice(0, 4);
@@ -193,8 +195,8 @@ export function runBacktests(days: Day[]): { hypotheses: Hypothesis[]; n: number
 
   H.push(UNAVAILABLE("H11", "Dados on-chain + fluxos melhoram a identificação de regimes", "Indisponível: exige a série de regimes on-chain integrada ao ECCI (fase de integrações avançadas) e definição objetiva de “mudança de regime”."));
   H.push(UNAVAILABLE("H12", "O ECCI supera indicadores individuais", "Indisponível: o ECCI atual é parcial (macro, calendário e CME ausentes) e os pesos ainda não foram calibrados; testar agora seria avaliar um índice incompleto."));
-  H.push(UNAVAILABLE("H13", "Rebalanceamentos trimestrais dependem do desempenho relativo BTC × S&P 500", "Indisponível: não há série do S&P 500 integrada."));
-  H.push(UNAVAILABLE("H14", "Fluxos mudam conforme o regime de liquidez macroeconômica", "Indisponível: série de liquidez macro (FRED) não integrada."));
+  H.push(h13(days, macro));
+  H.push(h14(days, macro));
   H.push(UNAVAILABLE("H15", "Parte dos fluxos positivos é explicada por arbitragem com futuros", "Indisponível: faltam open interest e basis da CME e dados da CFTC."));
 
   const lags = lagCorrelations(days);
@@ -205,4 +207,39 @@ export function runBacktests(days: Day[]): { hypotheses: Hypothesis[]; n: number
   const adj = holm(all.map((t) => t.p ?? NaN));
   all.forEach((t, i) => { t.pAdj = Number.isFinite(adj[i]) ? adj[i] : null; t.verdict = verdictOf(t); });
   return { hypotheses: H, n: all.length, first: days[0].date, last: days[days.length - 1].date };
+}
+
+/** Preço de referência do S&P 500 na data (último fechamento até o dia; o fechamento do dia já é público após o pregão). */
+const spxAt = (m: Macro, date: string) => asOf(m.spx, date)?.v ?? null;
+
+function h13(days: Day[], m: Macro | null): Hypothesis {
+  const title = "Rebalanceamentos trimestrais dependem do desempenho relativo BTC × S&P 500";
+  if (!m) return UNAVAILABLE("H13", title, "Indisponível: série do S&P 500 (FRED) não carregou agora. Nada foi estimado.");
+  const xs: number[] = [], ys: number[] = [];
+  for (const [a, b] of windowGroups("qend", days, 10)) {
+    if (b >= days.length - 1 || a < 64) continue;
+    const s0 = a - 64, s1 = a - 1; // trimestre anterior à janela: só dados já conhecidos no início dela
+    const p0 = days[s0].price, p1 = days[s1].price, q0 = spxAt(m, days[s0].date), q1 = spxAt(m, days[s1].date);
+    if (!p0 || !p1 || !q0 || !q1) continue;
+    xs.push((p1 / p0 - q1 / q0) * 100);
+    ys.push(mean(days.slice(a, b + 1).map((d) => d.net)));
+  }
+  const pr = pearson(xs, ys), sp = spearman(xs, ys);
+  const t = pr !== null && xs.length > 2 ? pr * Math.sqrt((xs.length - 2) / Math.max(1e-12, 1 - pr * pr)) : null;
+  return { id: "H13", title, status: "testada", note: "Cada ponto = um fechamento de trimestre. X: retorno do BTC menos o do S&P 500 nos 63 pregões anteriores à janela; Y: fluxo médio diário dos 10 últimos pregões do trimestre. Poucos trimestres: leitura exploratória.", tests: [],
+    corrs: [{ label: "Desempenho relativo × fluxo no fechamento do trimestre", n: xs.length, pearson: pr, spearman: sp, p: t === null ? null : tPValue(t, xs.length - 2), insufficient: xs.length < MIN_N }] };
+}
+
+function h14(days: Day[], m: Macro | null): Hypothesis {
+  const title = "O comportamento dos fluxos muda conforme o regime de liquidez macroeconômica";
+  if (!m || m.netLiq.length < 30) return UNAVAILABLE("H14", title, "Indisponível: série de liquidez do Fed (FRED) não carregou agora. Nada foi estimado.");
+  const exp: Sample = { dates: [], vals: [] }, con: Sample = { dates: [], vals: [] };
+  for (let a = 0; a + 21 <= days.length; a += 21) {
+    const now = asOf(m.netLiq, days[a].date, 2), ago = asOf(m.netLiq, days[a].date, 2 + 91); // publicação com defasagem; variação de ~13 semanas
+    if (!now || !ago || now.date === ago.date) continue;
+    const v = mean(days.slice(a, a + 21).map((d) => d.net));
+    const tgt = now.v - ago.v > 0 ? exp : con;
+    tgt.dates.push(days[a].date); tgt.vals.push(v);
+  }
+  return { id: "H14", title, status: "testada", note: "Regime no início de cada bloco de 21 pregões: liquidez líquida do Fed (ativos − Tesouro − reverse repo) subiu ou caiu nas últimas ~13 semanas, com 2 dias de defasagem de publicação. Compara o fluxo médio diário dos blocos. Direção prévia neutra.", tests: [mkTest("h14", "Liquidez em expansão × contração", "Fluxo médio diário no bloco, US$ mi", "none", exp, con)] };
 }
