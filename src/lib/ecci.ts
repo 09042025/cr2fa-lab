@@ -1,0 +1,33 @@
+import { getEtfFlows } from "./etf";
+import { getBtcOnchain } from "./onchain";
+import { epochDay } from "./onchain-defs";
+import { buildDaily, realizedProxy, summarize, fundRanking, intelligence, weekdayByMonth, weekOfMonthByWeekday, yearByMonth, type Day } from "./ecci-calc";
+import type { Cached } from "./market";
+
+export interface ChartPoint { d: string; price: number | null; net: number; cum: number; cost: number | null }
+
+export async function loadEcci() {
+  const [etf, chain] = await Promise.all([getEtfFlows("btc"), getBtcOnchain()]);
+  let priceOf: (date: string) => number | null = () => null;
+  if (chain.data) {
+    const s = chain.data.series.PriceUSD, start = chain.data.start;
+    priceOf = (date) => { const v = s?.[epochDay(date) - start]; return typeof v === "number" && v > 0 ? v : null; };
+  }
+  if (!etf.data) return { etf, chain, ready: false as const };
+  const days: Day[] = buildDaily(etf.data, priceOf);
+  const funds = etf.data.funds;
+  const summary = summarize(days, funds);
+  if (!summary) return { etf, chain, ready: false as const };
+  const gbtc = funds.indexOf("GBTC");
+  const rp = realizedProxy(days, { fundIdx: funds.map((_, k) => k).filter((k) => k !== gbtc) });
+  let cum = 0;
+  const chart: ChartPoint[] = days.map((d, i) => ({ d: d.date, price: d.price, net: d.net, cum: (cum += d.net), cost: rp.cost[i] }));
+  return {
+    etf, chain, ready: true as const, summary, chart, funds,
+    ranking: fundRanking(days, funds),
+    intel: intelligence(summary),
+    seasonal: { weekdayMonth: weekdayByMonth(days), weekMonth: weekOfMonthByWeekday(days), yearMonth: yearByMonth(days) },
+  };
+}
+export type EcciData = Awaited<ReturnType<typeof loadEcci>>;
+export type { Cached };
