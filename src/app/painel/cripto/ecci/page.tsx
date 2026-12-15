@@ -6,6 +6,7 @@ import { ECCI_VERSION, WINDOWS, Z_WINDOWS, WEEKDAYS, REGIME_LABEL, type Regime }
 import { EVENT_TYPES, EVENT_TIME, eventType, pointDates, nyToBrt } from "@/lib/ecci-events";
 import { EcciChart } from "@/components/EcciChart";
 import { LiveBtcStat } from "@/components/LiveBtcStat";
+import { LiveMarketCapStat, EtfVsCapStat } from "@/components/LiveMarketCap";
 import { Gauge, Heatmap, Stat, miFmt } from "@/components/EcciParts";
 import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
 
@@ -57,6 +58,10 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
     const t = EVENT_TIME[e.id]; const tm = t ? nyToBrt(dt, t) : null;
     return { date: dt, id: e.id, time: tm ? `${tm.ny} NY · ${tm.brt} Brasília` : null };
   })).sort((a, b) => a.date.localeCompare(b.date));
+  // oferta circulante do último dia fechado (Coin Metrics, SplyCur)
+  const splySeries = d.chain.data?.series.SplyCur;
+  let supply: number | null = null, supplyDate: string | null = null;
+  if (splySeries) for (let k = splySeries.length - 1; k >= 0; k--) { const v = splySeries[k]; if (typeof v === "number" && v > 0) { supply = v; supplyDate = new Date((d.chain.data!.start + k) * 86400000).toISOString().slice(0, 10); break; } }
   const priceNote = d.chain.data ? `fechamento diário (UTC) de ${br(s.lastDate)}` : "indisponível";
 
   return (
@@ -73,6 +78,7 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
       {/* 1. Indicadores principais */}
       <section className="my-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Indicadores principais">
         <LiveBtcStat fallback={s.price} dailyNote={priceNote} />
+        <LiveMarketCapStat supply={supply} supplyDate={supplyDate} fallbackPrice={s.price} />
         <Stat label="Fluxo do último pregão" value={miFmt(s.lastNet)} sub={`${s.streak.n} pregão(ões) seguido(s) de ${s.streak.dir}`} tone={tone(s.lastNet)} />
         <Stat label="Fluxo em 5 pregões" value={miFmt(s.sums[5])} tone={tone(s.sums[5])} />
         <Stat label="Fluxo em 21 pregões" value={miFmt(s.sums[21])} tone={tone(s.sums[21])} />
@@ -80,6 +86,7 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
           <>
             <Stat label="Fluxo em 63 pregões" value={miFmt(s.sums[63])} tone={tone(s.sums[63])} />
             <Stat label="Fluxo acumulado" value={miFmt(s.cumulative)} sub={s.cumulativeBtc !== null ? `≈ ${nb(s.cumulativeBtc, 0)} BTC equivalentes (fluxo ÷ preço do dia)` : undefined} tone={tone(s.cumulative)} />
+            <EtfVsCapStat supply={supply} fallbackPrice={s.price} cumulativeMi={s.cumulative} sum21Mi={s.sums[21]} sum63Mi={s.sums[63]} />
             <Stat label="AUM consolidado" value="indisponível" sub="A fonte de fluxos não informa patrimônio" tone="muted" />
             <Stat label="BTC mantido pelos ETFs" value="indisponível" sub="Exige as posições dos emissores" tone="muted" />
             <Stat label="ETF MVRV Proxy (parcial)" value={nb(s.proxy.mvrv, 3)} sub={s.proxy.mvrv === null ? undefined : s.proxy.mvrv >= 1 ? "Acima do equilíbrio (1,0)" : "Abaixo do equilíbrio (1,0)"} tone={s.proxy.mvrv === null ? "muted" : s.proxy.mvrv >= 1 ? "up" : "down"} />
