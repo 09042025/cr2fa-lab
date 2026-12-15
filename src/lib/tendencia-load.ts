@@ -71,7 +71,7 @@ async function build(): Promise<TendenciaOut> {
       if (!cm.data.exchange) diag.push("Coin Metrics: saldo nas corretoras (SplyExNtv) indisponível.");
       for (const f of cm.data.failed) diag.push(`Coin Metrics falhou em ${f}.`);
     }
-    if (!bg.data) diag.push(`BGeometrics (faixas de saldo): sem resposta${bg.error ? ` — ${bg.error}` : ""}. O plano gratuito permite 15 pedidos por dia; a página tenta de novo em até 3 horas.`);
+    if (bg.error) diag.push(`BGeometrics (faixas de saldo): ${bg.have} de 6 faixas carregadas — ${bg.error}. O plano gratuito limita a 10 pedidos por hora; as faixas que faltam são buscadas automaticamente na próxima hora.`);
     if (!stable.data) diag.push(`DefiLlama (stablecoins): sem resposta${stable.error ? ` — ${stable.error}` : ""}.`);
     if (!treas.data) diag.push(`CoinGecko (tesourarias): sem resposta${treas.error ? ` — ${treas.error}` : ""}.`);
     flowExtra = { diag, cohorts: res.cohorts, exchangeBtc: res.exchangeBtc, stableUsd: res.stableUsd, treasuries: treas.data, dominance: dom.data?.btc ?? null, sources: srcs, missing: cm.data?.missing ?? [] };
@@ -98,5 +98,5 @@ async function build(): Promise<TendenciaOut> {
 
 /** Cache de 30 minutos: o cálculo percorre todo o histórico on-chain e dos ETFs. */
 export function loadTendencia(): Promise<Cached<TendenciaOut>> {
-  return cached<TendenciaOut>("tendencia:v5", 30 * 60, build);
+  return cached<TendenciaOut>("tendencia:v6", 30 * 60, build);
 }
