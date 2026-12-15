@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { loadTendencia, type PillarOut } from "@/lib/tendencia-load";
 import { PILLAR_WEIGHTS, TENDENCIA_VERSION } from "@/lib/tendencia";
 import { TrendChart, TrendGauge } from "@/components/TrendChart";
-import { LiveConclusion, LiveFlowPanel } from "@/components/LiveFlow";
+import { LiveFlowPanel, LiveHeadline } from "@/components/LiveFlow";
 import type { FlowExtra } from "@/lib/tendencia-load";
 import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
 
@@ -134,6 +134,7 @@ export default async function TendenciaPage() {
   const d = t.data, f = d.final;
   const pills = [d.pillars.chain, d.pillars.ta, d.pillars.etf, d.pillars.flow];
   const first = d.pillars.etf.chart.dates;
+  const liveScores = { chain: d.pillars.chain.score, ta: d.pillars.ta.score, etf: d.pillars.etf.score, flowStructural: d.pillars.flow.score };
 
   return (
     <>
@@ -148,9 +149,9 @@ export default async function TendenciaPage() {
       <section className="card mb-5 p-4">
         <h2 className="mb-1 font-semibold">Conclusão: os quatro juntos</h2>
         <div className="grid items-center gap-4 sm:grid-cols-[280px_1fr]">
-          <TrendGauge score={f.score} band={f.band} />
+          <LiveHeadline part="gauge" scores={liveScores} />
           <div className="text-sm">
-            <p className="text-base"><b className={tone(f.score)}>{f.band ?? "indisponível"}</b>{f.score !== null && <span className="text-muted"> · nota {nb(f.score)} de 100</span>}</p>
+            <LiveHeadline part="text" scores={liveScores} />
             <p className="mt-1 text-muted">{f.note}</p>
             {f.confidence !== null && <p className="mt-1 text-xs text-muted">Confiança da síntese: {f.confidence}% (cobertura de dados ponderada pelos pesos).</p>}
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -163,9 +164,6 @@ export default async function TendenciaPage() {
               ))}
             </div>
           </div>
-        </div>
-        <div className="mt-4">
-          <LiveConclusion scores={{ chain: d.pillars.chain.score, ta: d.pillars.ta.score, etf: d.pillars.etf.score, flowStructural: d.pillars.flow.score }} />
         </div>
         <div className="mt-4">
           <h3 className="mb-1 text-sm font-semibold">Os quatro pilares e a síntese desde o início dos ETFs</h3>
