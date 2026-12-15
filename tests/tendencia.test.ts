@@ -71,8 +71,10 @@ test("consolidação: pesos, concordância e dado ausente", () => {
   const mk = (id: "chain" | "ta", v: number) => ({ ...unavailablePillar(id, id, ""), available: true, score: v, confidence: 100, band: bandOf(v), history: { dates: [], score: hist(v) } });
   const st = Math.floor(Date.parse("2010-01-01T00:00:00Z") / 86400000);
   const hi = consolidate(mk("chain", 80), mk("ta", 85), { ...etf, score: 90 }, st, null);
-  assert.equal(hi.agreement, "alta"); assert.ok(Math.abs((hi.series.total[hi.series.total.length - 1] as number) - (0.35 * 80 + 0.35 * 85 + 0.3 * (etf.history.score[etf.history.score.length - 1] as number)) ) < 1e-9);
+  assert.equal(hi.agreement, "alta"); assert.ok(Math.abs((hi.series.total[hi.series.total.length - 1] as number) - (0.3 * 80 + 0.25 * 85 + 0.25 * (etf.history.score[etf.history.score.length - 1] as number)) / 0.8) < 1e-9);
   const mixed = consolidate(mk("chain", 80), mk("ta", 20), etf, st, null); assert.equal(mixed.agreement, "dividida");
+  const withFlow = consolidate(mk("chain", 80), mk("ta", 85), { ...etf, score: 90 }, st, null, { ...mk("chain", 10), id: "flow" });
+  assert.equal(withFlow.agreement, "dividida"); assert.ok((withFlow.series.total[withFlow.series.total.length - 1] as number) < (hi.series.total[hi.series.total.length - 1] as number));
   const none = consolidate(null, null, null, st, null); assert.equal(none.score, null); assert.equal(none.agreement, "indefinida");
   assert.equal(bandOf(scoreOf(0)), "Neutra"); assert.equal(clamp(5), 1);
   assert.deepEqual(combine([], 3).sig, [null, null, null]);

@@ -1,5 +1,5 @@
 /**
- * Tendência Consolidada: junta três leituras independentes (on-chain, análise técnica, ETFs) em notas de 0 a 100.
+ * Tendência Consolidada: junta quatro leituras independentes (on-chain, análise técnica, ETFs, participantes e rotação de capital) em notas de 0 a 100.
  * 50 = neutro; acima = inclinação para alta; abaixo = inclinação para baixa. Cada variável vira um sinal de −1 a +1 por regra fixa
  * (versão TENDENCIA_VERSION), sem otimização de parâmetros. É uma síntese descritiva por regras, NÃO validada por backtest e NÃO é recomendação.
  * Só usa dados conhecidos até cada data (sem look-ahead); dado ausente reduz a confiança e nunca vira zero.
@@ -9,8 +9,8 @@ import { usdMi } from "./fmt-usd";
 import { type Day, percentile, sumWin, zScore, divergence, supplyPressure, realizedProxy, breadth } from "./ecci-calc";
 
 export const TENDENCIA_VERSION = "0.1.0";
-export const PILLAR_WEIGHTS = { chain: 0.35, ta: 0.35, etf: 0.3 } as const;
-export type PillarId = "chain" | "ta" | "etf";
+export const PILLAR_WEIGHTS = { chain: 0.3, ta: 0.25, etf: 0.25, flow: 0.2 } as const;
+export type PillarId = "chain" | "ta" | "etf" | "flow";
 
 export const BANDS: [number, string][] = [[20, "Baixa forte"], [40, "Baixa"], [60, "Neutra"], [80, "Alta"], [101, "Alta forte"]];
 export const bandOf = (s: number) => BANDS.find(([m]) => s < m)![1];
@@ -18,9 +18,9 @@ export const scoreOf = (sig: number) => 50 + 50 * sig;
 export const clamp = (x: number, a = -1, b = 1) => Math.min(b, Math.max(a, x));
 
 /* ---------- séries ---------- */
-const nulls = (n: number): Series => new Array<number | null>(n).fill(null);
-const map1 = (a: Series, f: (x: number) => number | null): Series => a.map((x) => (x === null || !Number.isFinite(x) ? null : f(x)));
-const map2 = (a: Series, b: Series, f: (x: number, y: number) => number | null): Series => a.map((x, i) => { const y = b[i]; return x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y) ? null : f(x, y); });
+export const nulls = (n: number): Series => new Array<number | null>(n).fill(null);
+export const map1 = (a: Series, f: (x: number) => number | null): Series => a.map((x) => (x === null || !Number.isFinite(x) ? null : f(x)));
+export const map2 = (a: Series, b: Series, f: (x: number, y: number) => number | null): Series => a.map((x, i) => { const y = b[i]; return x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y) ? null : f(x, y); });
 
 export function ema(a: Series, n: number): Series {
   const out = nulls(a.length), k = 2 / (n + 1);
@@ -52,7 +52,7 @@ const rollMax = (a: Series, n: number): Series => a.map((_, i) => { if (i + 1 < 
 const rollMin = (a: Series, n: number): Series => a.map((_, i) => { if (i + 1 < n) return null; let m = Infinity; for (let k = i - n + 1; k <= i; k++) { const v = a[k]; if (v === null) return null; if (v < m) m = v; } return m; });
 const rollStd = (a: Series, n: number): Series => a.map((_, i) => { if (i + 1 < n) return null; let s = 0; for (let k = i - n + 1; k <= i; k++) { const v = a[k]; if (v === null) return null; s += v; } const m = s / n; let q = 0; for (let k = i - n + 1; k <= i; k++) q += ((a[k] as number) - m) ** 2; return Math.sqrt(q / (n - 1)); });
 /** Variação percentual contra `lag` dias antes (fração). */
-const change = (a: Series, lag: number): Series => a.map((v, i) => { const p = i >= lag ? a[i - lag] : null; return v === null || p === null || p <= 0 ? null : v / p - 1; });
+export const change = (a: Series, lag: number): Series => a.map((v, i) => { const p = i >= lag ? a[i - lag] : null; return v === null || p === null || p <= 0 ? null : v / p - 1; });
 /** Posição percentual (0–1) do valor contra todo o histórico anterior, sem olhar o futuro; exige `min` observações. */
 export function expandingPct(a: Series, min = 365): Series {
   const sorted: number[] = [], out = nulls(a.length);
@@ -97,11 +97,11 @@ export interface Pillar {
   history: { dates: string[]; score: (number | null)[] };
 }
 
-const nf = (d: number) => (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
-const fRatio = nf(2), fPct = (v: number) => `${nf(1)(v * 100)}%`, fInt = nf(0), fUsd = (v: number) => `US$ ${nf(0)(v)}`;
-const v = (id: string, label: string, group: string, weight: number, rule: string, raw: Series | null, sigFn: ((x: number) => number | null) | null, fmt: (x: number) => string, note?: string): VarDef =>
+export const nf = (d: number) => (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+export const fRatio = nf(2), fPct = (v: number) => `${nf(1)(v * 100)}%`, fInt = nf(0), fUsd = (v: number) => `US$ ${nf(0)(v)}`;
+export const v = (id: string, label: string, group: string, weight: number, rule: string, raw: Series | null, sigFn: ((x: number) => number | null) | null, fmt: (x: number) => string, note?: string): VarDef =>
   ({ id, label, group, weight, rule, raw, sig: raw && sigFn ? map1(raw, sigFn) : null, fmt, note });
-const vs = (id: string, label: string, group: string, weight: number, rule: string, raw: Series | null, sig: Series | null, fmt: (x: number) => string): VarDef => ({ id, label, group, weight, rule, raw, sig, fmt });
+export const vs = (id: string, label: string, group: string, weight: number, rule: string, raw: Series | null, sig: Series | null, fmt: (x: number) => string): VarDef => ({ id, label, group, weight, rule, raw, sig, fmt });
 
 /** Combina variáveis em uma nota por data: média ponderada dos sinais disponíveis, renormalizada. */
 export function combine(defs: VarDef[], n: number): { sig: Series; coverage: Series } {
@@ -115,7 +115,7 @@ export function combine(defs: VarDef[], n: number): { sig: Series; coverage: Ser
   return { sig, coverage };
 }
 
-function pillarFrom(id: PillarId, title: string, defs: VarDef[], dates: string[], notEvaluated: { label: string; why: string }[], minCoverage = 0.4): Pillar {
+export function pillarFrom(id: PillarId, title: string, defs: VarDef[], dates: string[], notEvaluated: { label: string; why: string }[], minCoverage = 0.4): Pillar {
   const n = dates.length;
   const { sig, coverage } = combine(defs, n);
   // última data com cobertura mínima
@@ -269,35 +269,35 @@ export function etfPillar(days: Day[], funds: string[]): Pillar {
 export interface Consolidated {
   score: number | null; band: string | null; confidence: number | null;
   agreement: "alta" | "baixa" | "dividida" | "indefinida"; note: string;
-  dates: string[]; series: { chain: Series; ta: Series; etf: Series; total: Series }; price: Series;
+  dates: string[]; series: { chain: Series; ta: Series; etf: Series; flow: Series; total: Series }; price: Series;
 }
 const side = (s: number | null) => (s === null ? 0 : s >= 55 ? 1 : s <= 45 ? -1 : 0);
 
 /** Junta os três pilares nas datas dos pregões dos ETFs; chain e ta usam o último valor conhecido até cada data. */
-export function consolidate(chain: Pillar | null, ta: Pillar | null, etf: Pillar | null, start: number, priceDaily: Series | null): Consolidated {
+export function consolidate(chain: Pillar | null, ta: Pillar | null, etf: Pillar | null, start: number, priceDaily: Series | null, flow: Pillar | null = null): Consolidated {
   const dates = etf?.history.dates ?? [];
   const asOf = (p: Pillar | null, date: string): number | null => {
     if (!p || !p.available) return null;
     const idx = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86400000) - start;
     return idx >= 0 && idx < p.history.score.length ? p.history.score[idx] : null;
   };
-  const chainS: Series = [], taS: Series = [], etfS: Series = [], total: Series = [], price: Series = [];
+  const chainS: Series = [], taS: Series = [], etfS: Series = [], flowS: Series = [], total: Series = [], price: Series = [];
   dates.forEach((d, i) => {
-    const c = asOf(chain, d), t = asOf(ta, d), e = etf?.available ? etf.history.score[i] : null;
-    chainS.push(c); taS.push(t); etfS.push(e);
+    const c = asOf(chain, d), t = asOf(ta, d), e = etf?.available ? etf.history.score[i] : null, fl = asOf(flow, d);
+    chainS.push(c); taS.push(t); etfS.push(e); flowS.push(fl);
     let w = 0, s = 0;
-    for (const [x, wt] of [[c, PILLAR_WEIGHTS.chain], [t, PILLAR_WEIGHTS.ta], [e, PILLAR_WEIGHTS.etf]] as [number | null, number][]) if (x !== null) { w += wt; s += wt * x; }
+    for (const [x, wt] of [[c, PILLAR_WEIGHTS.chain], [t, PILLAR_WEIGHTS.ta], [e, PILLAR_WEIGHTS.etf], [fl, PILLAR_WEIGHTS.flow]] as [number | null, number][]) if (x !== null) { w += wt; s += wt * x; }
     total.push(w >= 0.5 ? s / w : null);
     const idx = Math.floor(Date.parse(`${d}T00:00:00Z`) / 86400000) - start;
     price.push(priceDaily && idx >= 0 ? priceDaily[idx] ?? null : null);
   });
   let last = total.length - 1; while (last >= 0 && total[last] === null) last--;
-  const ps = [chain, ta, etf].map((p) => (p?.available ? p.score : null));
+  const ps = [chain, ta, etf, flow].map((p) => (p?.available ? p.score : null));
   const sides = ps.map(side).filter((_, i) => ps[i] !== null);
   const up = sides.filter((x) => x > 0).length, down = sides.filter((x) => x < 0).length, have = ps.filter((x) => x !== null).length;
   const agreement = have < 2 ? "indefinida" : up === have ? "alta" : down === have ? "baixa" : "dividida";
-  const confW = [[chain, PILLAR_WEIGHTS.chain], [ta, PILLAR_WEIGHTS.ta], [etf, PILLAR_WEIGHTS.etf]] as [Pillar | null, number][];
+  const confW = [[chain, PILLAR_WEIGHTS.chain], [ta, PILLAR_WEIGHTS.ta], [etf, PILLAR_WEIGHTS.etf], [flow, PILLAR_WEIGHTS.flow]] as [Pillar | null, number][];
   const confidence = last >= 0 ? Math.round(confW.reduce((s, [p, w]) => s + (p?.available ? w * ((p.confidence ?? 0) / 100) : 0), 0) * 100) : null;
-  const note = agreement === "alta" ? "Os três pilares apontam para alta." : agreement === "baixa" ? "Os três pilares apontam para baixa." : agreement === "dividida" ? "Os pilares divergem: a nota consolidada esconde sinais opostos, leia cada pilar." : "Menos de dois pilares disponíveis.";
-  return { score: last >= 0 ? (total[last] as number) : null, band: last >= 0 ? bandOf(total[last] as number) : null, confidence, agreement, note, dates, series: { chain: chainS, ta: taS, etf: etfS, total }, price };
+  const note = agreement === "alta" ? "Os pilares disponíveis apontam para alta." : agreement === "baixa" ? "Os pilares disponíveis apontam para baixa." : agreement === "dividida" ? "Os pilares divergem: a nota consolidada esconde sinais opostos, leia cada pilar." : "Menos de dois pilares disponíveis.";
+  return { score: last >= 0 ? (total[last] as number) : null, band: last >= 0 ? bandOf(total[last] as number) : null, confidence, agreement, note, dates, series: { chain: chainS, ta: taS, etf: etfS, flow: flowS, total }, price };
 }
