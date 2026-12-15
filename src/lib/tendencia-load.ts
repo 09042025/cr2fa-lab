@@ -48,14 +48,14 @@ async function build(): Promise<TendenciaOut> {
   }
   // 4º pilar: cada fonte pode falhar sozinha sem derrubar o resto
   let flow: Pillar | null = null, flowExtra: FlowExtra | null = null;
-  if (chain && chainRaw.data) {
+  if (chain && chainRaw.data) try {
     const [cm, stable, treas, dom] = await Promise.all([getCmFlow(), getStable(), getTreasuries(), getDominance()]);
     const sup = chainRaw.data.series["SplyCur"] ?? null;
     const dates = chain.history.dates;
-    const toSeries = (m: Map<number, number>) => alignSeries(m, b0.start, b0.n);
+    const toSeries = (m: [number, number][]) => alignSeries(new Map(m), b0.start, b0.n);
     const bands: Record<string, Series> = {};
     if (cm.data) for (const [k, m] of Object.entries(cm.data.bands)) bands[k] = toSeries(m);
-    const res = flowPillar({ start: b0.start, n: b0.n, dates, bands, thresholds: cm.data?.thresholds ?? [], supply: sup, exchange: cm.data?.exchange ? toSeries(cm.data.exchange) : null, stable: stable.data });
+    const res = flowPillar({ start: b0.start, n: b0.n, dates, bands, thresholds: cm.data?.thresholds ?? [], supply: sup, exchange: cm.data?.exchange ? toSeries(cm.data.exchange) : null, stable: stable.data ? new Map(stable.data) : null });
     flow = res.pillar;
     const srcs: string[] = [];
     if (cm.data && (Object.keys(bands).length || cm.data.exchange)) srcs.push("Coin Metrics");
@@ -72,6 +72,10 @@ async function build(): Promise<TendenciaOut> {
     if (!stable.data) diag.push(`DefiLlama (stablecoins): sem resposta${stable.error ? ` — ${stable.error}` : ""}.`);
     if (!treas.data) diag.push(`CoinGecko (tesourarias): sem resposta${treas.error ? ` — ${treas.error}` : ""}.`);
     flowExtra = { diag, cohorts: res.cohorts, exchangeBtc: res.exchangeBtc, stableUsd: res.stableUsd, treasuries: treas.data, dominance: dom.data?.btc ?? null, sources: srcs, missing: cm.data?.missing ?? [] };
+  } catch (e) {
+    // o 4º pilar nunca derruba a página: sem ele, a síntese usa os outros pilares
+    console.error("[tendencia] pilar 4 falhou", e instanceof Error ? e.message : e);
+    flow = null; flowExtra = { cohorts: [], exchangeBtc: null, stableUsd: null, treasuries: null, dominance: null, sources: [], missing: [], diag: [`Erro ao montar o pilar: ${e instanceof Error ? e.message : "desconhecido"}`] };
   }
   const etf = ecci.ready ? etfPillar(ecci.days, ecci.funds) : null;
   if (!chain && !etf) throw new Error("sem dados on-chain nem de ETFs");
@@ -91,5 +95,5 @@ async function build(): Promise<TendenciaOut> {
 
 /** Cache de 30 minutos: o cálculo percorre todo o histórico on-chain e dos ETFs. */
 export function loadTendencia(): Promise<Cached<TendenciaOut>> {
-  return cached<TendenciaOut>("tendencia:v3", 30 * 60, build);
+  return cached<TendenciaOut>("tendencia:v4", 30 * 60, build);
 }

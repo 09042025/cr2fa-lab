@@ -12,9 +12,12 @@ import { epochDay } from "./onchain-defs";
  */
 
 const CM = "https://community-api.coinmetrics.io/v4";
-export type DayMap = Record<string, Map<number, number>>;
+/** O cache grava JSON: Map não sobrevive, então guardamos pares [dia, valor]. */
+export type Pairs = [number, number][];
+export type DayMap = Record<string, Pairs>;
+const pairs = (m: Map<number, number>): Pairs => [...m.entries()];
 
-export interface CmFlowRaw { bands: DayMap; exchange: Map<number, number> | null; thresholds: { name: string; btc: number }[]; missing: string[]; failed: string[]; catalogOk: boolean }
+export interface CmFlowRaw { bands: DayMap; exchange: Pairs | null; thresholds: { name: string; btc: number }[]; missing: string[]; failed: string[]; catalogOk: boolean }
 
 /** "SplyAdrBalNtv1K" → 1000 BTC. */
 export function bandThreshold(metric: string): number | null {
@@ -39,7 +42,7 @@ async function loadCm(): Promise<CmFlowRaw> {
   const bands: DayMap = {}, missing: string[] = [], failed: string[] = [];
   const list = [...bandNames, ...(wantExchange ? ["SplyExNtv"] : [])];
   if (found && !found.exchange) missing.push("SplyExNtv");
-  let exchange: Map<number, number> | null = null;
+  let exchange: Pairs | null = null;
   let first = true;
   for (const m of list) {
     if (!first) await sleep(900);
@@ -47,7 +50,7 @@ async function loadCm(): Promise<CmFlowRaw> {
     try {
       const map = await fetchMetric(m);
       if (map.size === 0) { missing.push(m); continue; }
-      if (m === "SplyExNtv") exchange = map; else bands[m] = map;
+      if (m === "SplyExNtv") exchange = pairs(map); else bands[m] = pairs(map);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "erro";
       if (/HTTP 40[04]/.test(msg)) missing.push(m); else failed.push(`${m} (${msg})`);
@@ -56,10 +59,10 @@ async function loadCm(): Promise<CmFlowRaw> {
   const thresholds = Object.keys(bands).map((name) => ({ name, btc: bandThreshold(name) as number })).sort((a, b) => a.btc - b.btc);
   return { bands, exchange, thresholds, missing, failed, catalogOk: !!found };
 }
-export const getCmFlow = (): Promise<Cached<CmFlowRaw>> => cached<CmFlowRaw>("participantes:cm:v1", 6 * 3600, loadCm);
+export const getCmFlow = (): Promise<Cached<CmFlowRaw>> => cached<CmFlowRaw>("participantes:cm:v2", 6 * 3600, loadCm);
 
 /** Oferta total de stablecoins em dólar (DefiLlama), por dia. */
-async function loadStable(): Promise<Map<number, number>> {
+async function loadStable(): Promise<Pairs> {
   const rows = await fetchJson<{ date?: string | number; totalCirculatingUSD?: { peggedUSD?: number } }[]>("https://stablecoins.llama.fi/stablecoincharts/all", {}, 30000);
   const out = new Map<number, number>();
   for (const r of rows) {
@@ -67,9 +70,9 @@ async function loadStable(): Promise<Map<number, number>> {
     if (Number.isFinite(t) && typeof v === "number" && Number.isFinite(v) && v > 0) out.set(epochDay(new Date(t * 1000).toISOString().slice(0, 10)), v);
   }
   if (out.size < 30) throw new Error("DefiLlama sem histórico de stablecoins");
-  return out;
+  return pairs(out);
 }
-export const getStable = (): Promise<Cached<Map<number, number>>> => cached<Map<number, number>>("participantes:stable:v1", 6 * 3600, loadStable);
+export const getStable = (): Promise<Cached<Pairs>> => cached<Pairs>("participantes:stable:v2", 6 * 3600, loadStable);
 
 export interface Treasury { name: string; symbol: string | null; country: string | null; btc: number; valueUsd: number | null; pctSupply: number | null }
 export interface TreasuryData { totalBtc: number | null; totalUsd: number | null; companies: Treasury[] }
