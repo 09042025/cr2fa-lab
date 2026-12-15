@@ -16,7 +16,7 @@ function ema(v: (number | null)[], win: number): (number | null)[] {
 }
 
 /** Gráfico de notas de 0 a 100 (50 = neutro), fundo preto, com zoom, arrastar, tela cheia e o preço do Bitcoin (log) em amarelo. */
-export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, smoothWin = 5, thin = false }: { dates: string[]; lines: TLine[]; price?: (number | null)[]; defaultDays?: number; smoothWin?: number; thin?: boolean }) {
+export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, smoothWin = 5, thin = false, live = false }: { dates: string[]; lines: TLine[]; price?: (number | null)[]; defaultDays?: number; smoothWin?: number; thin?: boolean; live?: boolean }) {
   const N = dates.length;
   const startFor = (days: number) => {
     if (!days || !N) return 0;
@@ -24,6 +24,9 @@ export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, s
     const k = dates.findIndex((d) => d >= lim); return k < 0 ? 0 : k;
   };
   const [view, setView] = useState<[number, number]>([startFor(defaultDays), N - 1]);
+  // live: os pontos crescem com o tempo; enquanto o usuário não der zoom, a janela acompanha tudo
+  const lab = (i: number) => (live ? new Date(dates[i]).toLocaleTimeString("pt-BR") : br(dates[i]));
+  const tick = (i: number) => (live ? new Date(dates[i]).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : br(dates[i]).slice(3));
   const [days, setDays] = useState(defaultDays);
   const [smooth, setSmooth] = useState(true);
   const [hover, setHover] = useState<number | null>(null);
@@ -46,7 +49,7 @@ export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, s
     return () => { window.removeEventListener("keydown", k); document.body.style.overflow = o; };
   }, [full]);
 
-  const [a, b] = view;
+  const [a, b] = days === -1 ? view : [startFor(days), N - 1];
   if (N < 2 || b - a < 1) return <p className="text-sm text-muted">Histórico insuficiente para o gráfico.</p>;
   const { w: W, h: H } = size, L = 30, R = 8, T = 10, B = 22;
   const x = (i: number) => L + ((i - a) / (b - a)) * (W - L - R);
@@ -87,14 +90,14 @@ export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, s
   const content = (
     <div className={full ? "flex h-full flex-col" : ""}>
       <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
-        {PERIODS.map(([l, d]) => <button key={l} type="button" onClick={() => setPeriod(d)} className={`btn ${days === d ? "btn-gold" : "btn-ghost"} !px-2.5 !py-1`}>{l}</button>)}
+        {!live && PERIODS.map(([l, d]) => <button key={l} type="button" onClick={() => setPeriod(d)} className={`btn ${days === d ? "btn-gold" : "btn-ghost"} !px-2.5 !py-1`}>{l}</button>)}
         <button type="button" onClick={() => zoom(0.6)} className="btn btn-ghost !px-2.5 !py-1" aria-label="Aproximar">Zoom +</button>
         <button type="button" onClick={() => zoom(1.6)} className="btn btn-ghost !px-2.5 !py-1" aria-label="Afastar">Zoom −</button>
         <button type="button" onClick={() => setFull((v) => !v)} className="btn btn-ghost !px-2.5 !py-1">{full ? "Sair da tela cheia" : "Tela cheia"}</button>
         {smoothWin > 1 && <button type="button" onClick={() => setSmooth((v) => !v)} aria-pressed={smooth} className={`btn ${smooth ? "btn-gold" : "btn-ghost"} !px-2.5 !py-1`} title="Suaviza as linhas para ler a tendência; o valor mostrado continua bruto">{smooth ? "Suavizado" : "Bruto"}</button>}
       </div>
       <div className="mb-1 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 rounded-md bg-black px-2 py-1 text-xs">
-        <span className="text-muted">{br(dates[hv])}</span>
+        <span className="text-muted">{lab(hv)}</span>
         <span style={{ color: YELLOW }} className="font-extrabold">Preço do BTC: {pHv ? usd(pHv) : "indisponível"}</span>
         {lines.map((l) => { const raw = rawLines.find((r) => r.id === l.id)?.values[hv]; return <span key={l.id} className={off[l.id] ? "opacity-40" : ""}><span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: l.color }} />{l.label}: <b>{raw === null || raw === undefined ? "—" : Math.round(raw)}</b></span>; })}
       </div>
@@ -104,7 +107,7 @@ export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, s
           <rect x="0" y="0" width={W} height={H} fill="#000" />
           {BANDS.map(([lo, hi, c]) => <rect key={lo} x={L} y={y(hi)} width={W - L - R} height={y(lo) - y(hi)} fill={c} />)}
           {ticks.map((t) => <g key={t}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke={t === 50 ? "rgba(248,250,252,0.4)" : "rgba(148,163,184,0.15)"} strokeDasharray={t === 50 ? "4 3" : undefined} /><text x={L - 4} y={y(t) + 3} textAnchor="end" fontSize="9" fill="#94a3b8">{t}</text></g>)}
-          {xt.map((i, k) => <text key={`${i}-${k}`} x={x(i)} y={H - 6} textAnchor={k === 0 ? "start" : k === xt.length - 1 ? "end" : "middle"} fontSize="9" fill="#94a3b8">{br(dates[i]).slice(3)}</text>)}
+          {xt.map((i, k) => <text key={`${i}-${k}`} x={x(i)} y={H - 6} textAnchor={k === 0 ? "start" : k === xt.length - 1 ? "end" : "middle"} fontSize="9" fill="#94a3b8">{tick(i)}</text>)}
           {pv.length > 1 && !off.price && <path d={path(pr, py)} fill="none" stroke={YELLOW} strokeWidth="2.2" strokeLinejoin="round" />}
           {lines.filter((l) => !off[l.id]).map((l) => <path key={l.id} d={path(l.values, y)} fill="none" stroke={l.color} strokeWidth={thin ? (l.width ? l.width * 0.7 : 1.1) : (l.width ?? 1.6)} strokeOpacity={l.width && l.width > 2 ? 1 : 0.9} strokeLinejoin="round" />)}
           {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} stroke="rgba(248,250,252,0.45)" />}

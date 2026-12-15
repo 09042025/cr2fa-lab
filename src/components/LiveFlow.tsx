@@ -1,7 +1,7 @@
 "use client";
 import { useLiveFlow } from "./liveFlowStore";
 import { BUCKETS, imbalance, blendFlow, liveFinal, type ServerScores } from "@/lib/live-flow";
-import { TrendGauge } from "./TrendChart";
+import { TrendChart, TrendGauge } from "./TrendChart";
 import { bandOf } from "@/lib/tendencia";
 
 const nb = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -11,28 +11,6 @@ const sigTone = (s: number | null) => (s === null ? "text-muted" : s > 0.15 ? "t
 
 function StatusDot({ status }: { status: string }) {
   return <span className="inline-flex items-center gap-1 text-[11px] text-muted"><span className={`h-2 w-2 rounded-full ${status === "ao vivo" ? "animate-pulse bg-up" : "bg-down"}`} />{status}</span>;
-}
-
-/** Nota ao vivo (0–100) ao longo do tempo desde que a página abriu; atualiza a cada 10 s. */
-function LiveSpark({ hist }: { hist: { t: number; score: number }[] }) {
-  if (hist.length < 2) return <p className="rounded-md bg-black p-3 text-[11px] text-muted">O gráfico aparece depois de alguns segundos de dados ao vivo.</p>;
-  const W = 640, H = 160, L = 26, R = 8, T = 8, B = 18, t0 = hist[0].t, t1 = hist[hist.length - 1].t, span = Math.max(1, t1 - t0);
-  const x = (t: number) => L + ((t - t0) / span) * (W - L - R), y = (v: number) => T + (1 - v / 100) * (H - T - B);
-  const pts = hist.map((h) => `${x(h.t).toFixed(1)},${y(h.score).toFixed(1)}`).join(" ");
-  const last = hist[hist.length - 1];
-  const hm = (t: number) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full bg-black" role="img" aria-label="Nota ao vivo ao longo do tempo">
-      <rect x={L} y={y(40)} width={W - L - R} height={y(0) - y(40)} fill="rgba(239,68,68,0.10)" />
-      <rect x={L} y={y(100)} width={W - L - R} height={y(60) - y(100)} fill="rgba(34,197,94,0.10)" />
-      {[0, 25, 50, 75, 100].map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke={v === 50 ? "rgba(248,250,252,0.4)" : "rgba(148,163,184,0.15)"} strokeDasharray={v === 50 ? "4 3" : undefined} /><text x={L - 4} y={y(v) + 3} textAnchor="end" fontSize="9" fill="#94a3b8">{v}</text></g>)}
-      <text x={L} y={H - 4} fontSize="9" fill="#94a3b8">{hm(t0)}</text>
-      <text x={W - R} y={H - 4} textAnchor="end" fontSize="9" fill="#94a3b8">{hm(t1)}</text>
-      <polyline points={pts} fill="none" stroke="#facc15" strokeWidth="2" strokeLinejoin="round" />
-      <circle cx={x(last.t)} cy={y(last.score)} r="3" fill="#facc15" />
-      <text x={x(last.t) - 6} y={y(last.score) - 6} textAnchor="end" fontSize="11" fontWeight="bold" fill="#facc15">{Math.round(last.score)}</text>
-    </svg>
-  );
 }
 
 /** Painel ao vivo: negociação por tamanho de ordem, posicionamento dos maiores traders, prêmio Coinbase. */
@@ -66,8 +44,10 @@ export function LiveFlowPanel({ structural }: { structural: number | null }) {
         </table>
       </div>
       <h4 className="mb-1 mt-3 text-xs font-semibold">Nota ao vivo (0 a 100) desde que a página abriu</h4>
-      <LiveSpark hist={s.history} />
-      <p className="mt-1 text-[11px] text-muted">Acima de 60 = fluxo comprador; abaixo de 40 = fluxo vendedor; 50 = neutro. Um ponto a cada 10 segundos.</p>
+      {s.history.length < 2 ? <p className="rounded-md bg-black p-3 text-[11px] text-muted">O gráfico aparece depois de alguns segundos de dados ao vivo.</p> : (
+        <TrendChart live defaultDays={0} smoothWin={1} dates={s.history.map((h) => new Date(h.t).toISOString())} price={s.history.map((h) => h.price)} lines={[{ id: "live", label: "Nota ao vivo", color: "#f8fafc", width: 2.4, values: s.history.map((h) => h.score) }]} />
+      )}
+      <p className="mt-1 text-[11px] text-muted">Acima de 60 = fluxo comprador; abaixo de 40 = fluxo vendedor; 50 = neutro. Um ponto a cada 10 segundos; use os botões de zoom e tela cheia como nos outros gráficos.</p>
       <h4 className="mb-1 mt-3 text-xs font-semibold">Indicadores ao vivo e como pontuam</h4>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[520px] text-xs">
