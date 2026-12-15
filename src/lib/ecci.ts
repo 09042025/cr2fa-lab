@@ -14,11 +14,14 @@ export async function loadEcci() {
     const s = chain.data.series.PriceUSD, start = chain.data.start;
     priceOf = (date) => { const v = s?.[epochDay(date) - start]; return typeof v === "number" && v > 0 ? v : null; };
   }
-  if (!etf.data) return { etf, chain, ready: false as const };
+  if (!etf.data) return { etf, chain, ready: false as const, diag: null };
   const days: Day[] = buildDaily(etf.data, priceOf);
   const funds = etf.data.funds;
   const summary = summarize(days, funds);
-  if (!summary) return { etf, chain, ready: false as const };
+  if (!summary) {
+    const rows = etf.data.rows, dates = rows.map((r) => r.date).sort();
+    return { etf, chain, ready: false as const, diag: { rows: rows.length, withTotal: rows.filter((r) => r.total !== null).length, first: dates[0] ?? null, last: dates[dates.length - 1] ?? null, days: days.length, funds: funds.length, chainOk: !!chain.data } };
+  }
   const gbtc = funds.indexOf("GBTC");
   const rp = realizedProxy(days, { fundIdx: funds.map((_, k) => k).filter((k) => k !== gbtc) });
   let cum = 0;

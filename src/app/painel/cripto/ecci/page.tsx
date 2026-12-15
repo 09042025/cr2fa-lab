@@ -35,6 +35,7 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
         {head}
         <DataStatus result={d.etf} source="Farside Investors (fluxos dos ETFs)" />
         <p className="card p-4 text-sm text-muted">Não há dados suficientes para calcular o ECCI agora. Nada é simulado: assim que a fonte responder, o painel volta sozinho.</p>
+        {d.diag && <p className="mt-2 text-[11px] text-muted">Diagnóstico: a fonte devolveu {d.diag.rows} linhas ({d.diag.withTotal} com total, {d.diag.funds} fundos), de {d.diag.first ?? "—"} a {d.diag.last ?? "—"}; {d.diag.days} pregões usáveis desde 11/01/2024 (mínimo 30); preço do Bitcoin {d.diag.chainOk ? "disponível" : "indisponível"}.</p>}
       </>
     );
   }
