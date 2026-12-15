@@ -14,7 +14,7 @@ import { epochDay } from "./onchain-defs";
 const CM = "https://community-api.coinmetrics.io/v4";
 export type DayMap = Record<string, Map<number, number>>;
 
-export interface CmFlowRaw { bands: DayMap; exchange: Map<number, number> | null; thresholds: { name: string; btc: number }[]; missing: string[] }
+export interface CmFlowRaw { bands: DayMap; exchange: Map<number, number> | null; thresholds: { name: string; btc: number }[]; missing: string[]; failed: string[]; catalogOk: boolean }
 
 /** "SplyAdrBalNtv1K" → 1000 BTC. */
 export function bandThreshold(metric: string): number | null {
@@ -36,7 +36,7 @@ async function loadCm(): Promise<CmFlowRaw> {
   const found = await discover();
   const bandNames = found ? found.bands : ["SplyAdrBalNtv1", "SplyAdrBalNtv10", "SplyAdrBalNtv100", "SplyAdrBalNtv1K"];
   const wantExchange = found ? found.exchange : true;
-  const bands: DayMap = {}, missing: string[] = [];
+  const bands: DayMap = {}, missing: string[] = [], failed: string[] = [];
   const list = [...bandNames, ...(wantExchange ? ["SplyExNtv"] : [])];
   if (found && !found.exchange) missing.push("SplyExNtv");
   let exchange: Map<number, number> | null = null;
@@ -49,11 +49,12 @@ async function loadCm(): Promise<CmFlowRaw> {
       if (map.size === 0) { missing.push(m); continue; }
       if (m === "SplyExNtv") exchange = map; else bands[m] = map;
     } catch (e) {
-      if (/HTTP 40[04]/.test(e instanceof Error ? e.message : "")) missing.push(m); else throw e;
+      const msg = e instanceof Error ? e.message : "erro";
+      if (/HTTP 40[04]/.test(msg)) missing.push(m); else failed.push(`${m} (${msg})`);
     }
   }
   const thresholds = Object.keys(bands).map((name) => ({ name, btc: bandThreshold(name) as number })).sort((a, b) => a.btc - b.btc);
-  return { bands, exchange, thresholds, missing };
+  return { bands, exchange, thresholds, missing, failed, catalogOk: !!found };
 }
 export const getCmFlow = (): Promise<Cached<CmFlowRaw>> => cached<CmFlowRaw>("participantes:cm:v1", 6 * 3600, loadCm);
 
