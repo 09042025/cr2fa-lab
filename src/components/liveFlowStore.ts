@@ -13,9 +13,10 @@ export interface LiveSnap {
   status: "conectando" | "ao vivo" | "sem conexão";
   since: number | null; tradedUsd: number; buckets: Buckets | null; buckets5: Buckets | null;
   inputs: LiveInputs; score: number | null; coverage: number; rows: LiveRow[]; updated: number | null; priceUsd: number | null;
+  history: { t: number; score: number }[];
 }
 const blank: LiveInputs = { buckets: null, tradedUsd: 0, topLongShort: null, globalLongShort: null, takerRatio: null, fundingRate: null, premiumPct: null };
-let snap: LiveSnap = { status: "conectando", since: null, tradedUsd: 0, buckets: null, buckets5: null, inputs: blank, score: null, coverage: 0, rows: [], updated: null, priceUsd: null };
+let snap: LiveSnap = { status: "conectando", since: null, tradedUsd: 0, buckets: null, buckets5: null, inputs: blank, score: null, coverage: 0, rows: [], updated: null, priceUsd: null, history: [] };
 const subs = new Set<() => void>();
 let rolling = new Rolling(60), refs = 0, ws: WebSocket | null = null, timers: ReturnType<typeof setInterval>[] = [], retry: ReturnType<typeof setTimeout> | null = null, backoff = 1000;
 const ext: Pick<LiveInputs, "topLongShort" | "globalLongShort" | "takerRatio" | "fundingRate" | "premiumPct"> = { topLongShort: null, globalLongShort: null, takerRatio: null, fundingRate: null, premiumPct: null };
@@ -27,7 +28,9 @@ function publish() {
   const tradedUsd = b ? Object.values(b).reduce((s, a) => s + a.buy + a.sell, 0) : 0;
   const inputs: LiveInputs = { buckets: b, tradedUsd, ...ext };
   const ls = liveScore(inputs);
-  snap = { ...snap, buckets: b, buckets5: snap.since ? rolling.sum(nowMs, 5) : null, tradedUsd, inputs, score: ls.score, coverage: ls.coverage, rows: ls.rows, updated: nowMs, priceUsd: lastPx };
+  let history = snap.history;
+  if (ls.score !== null && (history.length === 0 || nowMs - history[history.length - 1].t >= 10000)) history = [...history, { t: nowMs, score: ls.score }].slice(-360);
+  snap = { ...snap, history, buckets: b, buckets5: snap.since ? rolling.sum(nowMs, 5) : null, tradedUsd, inputs, score: ls.score, coverage: ls.coverage, rows: ls.rows, updated: nowMs, priceUsd: lastPx };
   subs.forEach((f) => f());
 }
 
@@ -75,7 +78,7 @@ function stop() {
   timers.forEach(clearInterval); timers = [];
   if (retry) { clearTimeout(retry); retry = null; }
   if (ws) { ws.onclose = null; ws.onerror = null; try { ws.close(); } catch { /* */ } ws = null; }
-  snap = { ...snap, since: null, status: "conectando" };
+  snap = { ...snap, since: null, history: [], status: "conectando" };
 }
 function subscribe(cb: () => void) {
   subs.add(cb);

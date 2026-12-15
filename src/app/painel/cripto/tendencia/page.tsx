@@ -25,7 +25,10 @@ function PillarSection({ id, p, intro, color, weight, children }: { id: string; 
       </div>
       <p className="mb-3 text-xs text-muted">{intro}</p>
       {!p.available ? (
-        <p className="text-sm text-muted">{p.reason ?? "Indisponível agora."} Nenhuma nota foi inventada para este pilar.</p>
+        <>
+          <p className="text-sm text-muted">A parte diária está indisponível agora ({p.reason ?? "fontes sem resposta"}). Nenhuma nota foi inventada; a parte ao vivo continua abaixo e entra na conclusão ao vivo.</p>
+          {children}
+        </>
       ) : (
         <>
           <div className="grid items-center gap-3 sm:grid-cols-[220px_1fr]">
@@ -78,6 +81,12 @@ const usdBi = (v: number | null) => (v === null ? "indisponível" : v >= 1e9 ? `
 function WhoIsWho({ x }: { x: FlowExtra }) {
   return (
     <>
+      {x.diag.length > 0 && (
+        <div className="mt-3 rounded-lg border border-gold/40 p-2 text-[11px] text-muted">
+          <p className="font-semibold text-gold-soft">Fontes que não responderam (diagnóstico)</p>
+          <ul className="list-disc pl-5">{x.diag.map((t) => <li key={t}>{t}</li>)}</ul>
+        </div>
+      )}
       <h3 className="mb-1 mt-4 text-sm font-semibold">Quem tem os bitcoins (por faixa de saldo)</h3>
       {x.cohorts.length === 0 ? <p className="text-xs text-muted">Faixas de saldo indisponíveis agora (a fonte não respondeu ou não oferece a métrica no plano gratuito).</p> : (
         <div className="overflow-x-auto">
@@ -179,13 +188,6 @@ export default async function TendenciaPage() {
         {d.flowExtra && <WhoIsWho x={d.flowExtra} />}
         <LiveFlowPanel structural={d.pillars.flow.score} />
       </PillarSection>
-      {!d.pillars.flow.available && (
-        <section className="card mb-5 p-4">
-          <h2 className="font-semibold">Participantes e rotação de capital</h2>
-          <p className="mb-1 text-xs text-muted">A parte diária está indisponível agora ({d.pillars.flow.reason ?? "fontes sem resposta"}); a parte ao vivo continua e já entra na conclusão ao vivo acima. Nada foi inventado.</p>
-          <LiveFlowPanel structural={null} />
-        </section>
-      )}
 
       <details className="card mb-5 p-4 text-xs text-muted">
         <summary className="cursor-pointer text-sm font-semibold text-white">Metodologia e limites</summary>

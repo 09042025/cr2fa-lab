@@ -13,6 +13,20 @@ function StatusDot({ status }: { status: string }) {
   return <span className="inline-flex items-center gap-1 text-[11px] text-muted"><span className={`h-2 w-2 rounded-full ${status === "ao vivo" ? "animate-pulse bg-up" : "bg-down"}`} />{status}</span>;
 }
 
+function LiveSpark({ hist }: { hist: { t: number; score: number }[] }) {
+  if (hist.length < 2) return <p className="text-[11px] text-muted">O gráfico aparece depois de alguns segundos de dados ao vivo.</p>;
+  const W = 600, H = 90, t0 = hist[0].t, t1 = hist[hist.length - 1].t, span = Math.max(1, t1 - t0);
+  const pts = hist.map((h) => `${((h.t - t0) / span) * W},${H - (h.score / 100) * H}`).join(" ");
+  const last = hist[hist.length - 1].score;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-24 w-full" preserveAspectRatio="none" role="img" aria-label="Nota ao vivo">
+      <line x1="0" x2={W} y1={H / 2} y2={H / 2} stroke="#475569" strokeDasharray="4 4" />
+      <polyline points={pts} fill="none" stroke="#f59e0b" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      <text x={W - 4} y={12} textAnchor="end" fontSize="11" fill="#f59e0b">{nb(last)}</text>
+    </svg>
+  );
+}
+
 /** Painel ao vivo: negociação por tamanho de ordem, posicionamento dos maiores traders, prêmio Coinbase. */
 export function LiveFlowPanel({ structural }: { structural: number | null }) {
   const s = useLiveFlow();
@@ -27,14 +41,14 @@ export function LiveFlowPanel({ structural }: { structural: number | null }) {
       <p className="mb-2 text-[11px] text-muted">Negócios do Bitcoin na Binance (WebSocket), separados pelo tamanho da ordem. A bolsa não diz quem é o comprador: o tamanho é só um indicador. Acumula desde que você abriu a página ({mins} min); a janela completa é de 1 hora.</p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[520px] text-xs">
-          <thead><tr className="text-left text-muted"><th className="py-1">Perfil (tamanho da ordem)</th><th>Compras 1 h</th><th>Vendas 1 h</th><th>Saldo</th><th>Desequilíbrio</th></tr></thead>
+          <thead><tr className="text-left text-muted"><th className="py-1 pr-3">Perfil (tamanho da ordem)</th><th className="pr-3">Compras 1 h</th><th className="pr-3">Vendas 1 h</th><th className="pr-3">Saldo</th><th className="pr-3">Desequilíbrio</th></tr></thead>
           <tbody>
             {BUCKETS.map((b) => {
               const a = s.buckets?.[b.id], im = a ? imbalance(a) : null;
               return (
                 <tr key={b.id} className="border-t border-line">
                   <td className="py-1">{b.label} <span className="text-muted">({b.range})</span></td>
-                  <td>{a ? usd(a.buy) : "—"}</td><td>{a ? usd(a.sell) : "—"}</td>
+                  <td className="pr-3">{a ? usd(a.buy) : "—"}</td><td className="pr-3">{a ? usd(a.sell) : "—"}</td>
                   <td className={a && a.buy - a.sell !== 0 ? (a.buy > a.sell ? "text-up" : "text-down") : ""}>{a ? `${a.buy - a.sell >= 0 ? "+" : "−"}${usd(Math.abs(a.buy - a.sell))}` : "—"}</td>
                   <td className={im === null ? "text-muted" : im > 0 ? "text-up" : "text-down"}>{im === null ? "indisponível" : `${im > 0 ? "+" : ""}${nb(im * 100, 1)}%`}</td>
                 </tr>
@@ -43,17 +57,19 @@ export function LiveFlowPanel({ structural }: { structural: number | null }) {
           </tbody>
         </table>
       </div>
+      <h4 className="mb-1 mt-3 text-xs font-semibold">Nota ao vivo na última hora</h4>
+      <LiveSpark hist={s.history} />
       <h4 className="mb-1 mt-3 text-xs font-semibold">Indicadores ao vivo e como pontuam</h4>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[520px] text-xs">
-          <thead><tr className="text-left text-muted"><th className="py-1">Indicador</th><th>Valor</th><th>Sinal</th><th>Peso</th><th>Regra</th></tr></thead>
+          <thead><tr className="text-left text-muted"><th className="py-1 pr-3">Indicador</th><th className="pr-3">Valor</th><th className="pr-3">Sinal</th><th className="pr-3">Peso</th><th className="pr-3">Regra</th></tr></thead>
           <tbody>
             {s.rows.map((r) => (
               <tr key={r.id} className="border-t border-line align-top">
                 <td className="py-1">{r.label}</td>
-                <td>{r.value ?? "indisponível"}</td>
+                <td className="pr-3">{r.value ?? "indisponível"}</td>
                 <td className={sigTone(r.signal)}>{r.weight === 0 ? "não pontua" : r.signal === null ? "—" : `${r.signal > 0 ? "+" : ""}${nb(r.signal, 2)}`}</td>
-                <td>{r.weight === 0 ? "—" : nb(r.weight, 1)}</td>
+                <td className="pr-3">{r.weight === 0 ? "—" : nb(r.weight, 1)}</td>
                 <td className="text-muted">{r.rule}</td>
               </tr>
             ))}

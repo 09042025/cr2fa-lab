@@ -8,7 +8,7 @@ import { chainPillar, taPillar, etfPillar, consolidate, unavailablePillar, TENDE
 
 export interface ChartData { dates: string[]; score: (number | null)[]; price: (number | null)[] }
 export interface PillarOut extends Omit<Pillar, "history"> { chart: ChartData }
-export interface FlowExtra { cohorts: CohortRow[]; exchangeBtc: number | null; stableUsd: number | null; treasuries: TreasuryData | null; dominance: number | null; sources: string[]; missing: string[] }
+export interface FlowExtra { cohorts: CohortRow[]; exchangeBtc: number | null; stableUsd: number | null; treasuries: TreasuryData | null; dominance: number | null; sources: string[]; missing: string[]; diag: string[] }
 export interface TendenciaOut {
   version: string; builtAt: number;
   pillars: Record<PillarId, PillarOut>;
@@ -61,7 +61,17 @@ async function build(): Promise<TendenciaOut> {
     if (cm.data && (Object.keys(bands).length || cm.data.exchange)) srcs.push("Coin Metrics");
     if (stable.data) srcs.push("DefiLlama");
     if (treas.data || dom.data) srcs.push("CoinGecko");
-    flowExtra = { cohorts: res.cohorts, exchangeBtc: res.exchangeBtc, stableUsd: res.stableUsd, treasuries: treas.data, dominance: dom.data?.btc ?? null, sources: srcs, missing: cm.data?.missing ?? [] };
+    const diag: string[] = [];
+    if (!cm.data) diag.push(`Coin Metrics (faixas de saldo e corretoras): sem resposta${cm.error ? ` — ${cm.error}` : ""}.`);
+    else {
+      if (!cm.data.catalogOk) diag.push("Coin Metrics: o catálogo de métricas não respondeu; tentei os nomes padrão.");
+      if (!Object.keys(cm.data.bands).length) diag.push("Coin Metrics: nenhuma métrica de faixa de saldo disponível no plano gratuito.");
+      if (!cm.data.exchange) diag.push("Coin Metrics: saldo nas corretoras (SplyExNtv) indisponível.");
+      for (const f of cm.data.failed) diag.push(`Coin Metrics falhou em ${f}.`);
+    }
+    if (!stable.data) diag.push(`DefiLlama (stablecoins): sem resposta${stable.error ? ` — ${stable.error}` : ""}.`);
+    if (!treas.data) diag.push(`CoinGecko (tesourarias): sem resposta${treas.error ? ` — ${treas.error}` : ""}.`);
+    flowExtra = { diag, cohorts: res.cohorts, exchangeBtc: res.exchangeBtc, stableUsd: res.stableUsd, treasuries: treas.data, dominance: dom.data?.btc ?? null, sources: srcs, missing: cm.data?.missing ?? [] };
   }
   const etf = ecci.ready ? etfPillar(ecci.days, ecci.funds) : null;
   if (!chain && !etf) throw new Error("sem dados on-chain nem de ETFs");
@@ -81,5 +91,5 @@ async function build(): Promise<TendenciaOut> {
 
 /** Cache de 30 minutos: o cálculo percorre todo o histórico on-chain e dos ETFs. */
 export function loadTendencia(): Promise<Cached<TendenciaOut>> {
-  return cached<TendenciaOut>("tendencia:v2", 30 * 60, build);
+  return cached<TendenciaOut>("tendencia:v3", 30 * 60, build);
 }
