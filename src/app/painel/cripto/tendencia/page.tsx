@@ -104,12 +104,12 @@ function WhoIsWho({ x }: { x: FlowExtra }) {
       <h3 className="mb-1 mt-4 text-sm font-semibold">Tesourarias de empresas públicas</h3>
       {!x.treasuries ? <p className="text-xs text-muted">Lista indisponível agora (a CoinGecko não respondeu). Nada foi estimado.</p> : (
         <>
-          <p className="mb-1 text-[11px] text-muted">Total: {x.treasuries.totalBtc === null ? "indisponível" : `${nb(x.treasuries.totalBtc)} BTC`} · {usdBi(x.treasuries.totalUsd)}. Fonte: CoinGecko (não pontua; sem histórico diário).</p>
+          <p className="mb-1 text-[11px] text-muted">Total: {x.treasuries.totalBtc === null ? "indisponível" : `${nb(x.treasuries.totalBtc)} BTC`} · {usdBi(x.treasuries.totalUsd)}. Fonte: CoinGecko, recalculado a cada 6 horas; o preço médio muda quando a empresa divulga novas compras. Preço médio = custo total de compra ÷ BTC. Não pontua; sem histórico diário.</p>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[420px] text-xs">
-              <thead><tr className="text-left text-muted"><th className="py-1">Empresa</th><th>País</th><th>BTC</th><th>Valor</th><th>% do supply</th></tr></thead>
+            <table className="w-full min-w-[640px] text-xs">
+              <thead><tr className="text-left text-muted"><th className="py-1">Empresa</th><th>País</th><th>BTC</th><th>Valor</th><th>Preço médio de compra</th><th>Lucro/prejuízo</th><th>% do supply</th></tr></thead>
               <tbody>{x.treasuries.companies.slice(0, 12).map((c) => (
-                <tr key={c.name} className="border-t border-line"><td className="py-1">{c.name}{c.symbol ? <span className="text-muted"> ({c.symbol})</span> : null}</td><td className="text-muted">{c.country ?? "—"}</td><td>{nb(c.btc)}</td><td>{usdBi(c.valueUsd)}</td><td>{c.pctSupply === null ? "—" : `${nb(c.pctSupply, 2)}%`}</td></tr>
+                <tr key={c.name} className="border-t border-line"><td className="py-1">{c.name}{c.symbol ? <span className="text-muted"> ({c.symbol})</span> : null}</td><td className="text-muted">{c.country ?? "—"}</td><td>{nb(c.btc)}</td><td>{usdBi(c.valueUsd)}</td><td>{c.avgPrice === null ? "indisponível" : `US$ ${nb(c.avgPrice)}`}</td><td className={chTone(c.pnlPct)}>{pc(c.pnlPct)}</td><td>{c.pctSupply === null ? "—" : `${nb(c.pctSupply, 2)}%`}</td></tr>
               ))}</tbody>
             </table>
           </div>

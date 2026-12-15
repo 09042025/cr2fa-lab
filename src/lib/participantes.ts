@@ -78,19 +78,21 @@ async function loadStable(): Promise<Pairs> {
 }
 export const getStable = (): Promise<Cached<Pairs>> => cached<Pairs>("participantes:stable:v2", 6 * 3600, loadStable);
 
-export interface Treasury { name: string; symbol: string | null; country: string | null; btc: number; valueUsd: number | null; pctSupply: number | null }
+export interface Treasury { name: string; symbol: string | null; country: string | null; btc: number; valueUsd: number | null; pctSupply: number | null; entryUsd: number | null; avgPrice: number | null; pnlPct: number | null }
 export interface TreasuryData { totalBtc: number | null; totalUsd: number | null; companies: Treasury[] }
 const cgHeaders = (): Record<string, string> => (process.env.COINGECKO_API_KEY ? { "x-cg-demo-api-key": process.env.COINGECKO_API_KEY } : {});
 
 async function loadTreasuries(): Promise<TreasuryData> {
   const r = await fetchJson<{ total_holdings?: number; total_value_usd?: number; companies?: Record<string, unknown>[] }>("https://api.coingecko.com/api/v3/companies/public_treasury/bitcoin", { headers: cgHeaders() }, 20000);
   const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
-  const companies = (r.companies || []).map((c) => ({ name: String(c.name ?? ""), symbol: c.symbol ? String(c.symbol) : null, country: c.country ? String(c.country) : null, btc: num(c.total_holdings) ?? 0, valueUsd: num(c.total_current_value_usd), pctSupply: num(c.percentage_of_total_supply) }))
+  const companies = (r.companies || []).map((c) => {
+      const btc = num(c.total_holdings) ?? 0, entry = num(c.total_entry_value_usd), value = num(c.total_current_value_usd);
+      return { entryUsd: entry && entry > 0 ? entry : null, avgPrice: entry && entry > 0 && btc > 0 ? entry / btc : null, pnlPct: entry && entry > 0 && value !== null ? value / entry - 1 : null, name: String(c.name ?? ""), symbol: c.symbol ? String(c.symbol) : null, country: c.country ? String(c.country) : null, btc, valueUsd: value, pctSupply: num(c.percentage_of_total_supply) }; })
     .filter((c) => c.name && c.btc > 0).sort((a, b) => b.btc - a.btc);
   if (!companies.length) throw new Error("CoinGecko sem tesourarias");
   return { totalBtc: num(r.total_holdings), totalUsd: num(r.total_value_usd), companies };
 }
-export const getTreasuries = (): Promise<Cached<TreasuryData>> => cached<TreasuryData>("participantes:treasury:v1", 6 * 3600, loadTreasuries);
+export const getTreasuries = (): Promise<Cached<TreasuryData>> => cached<TreasuryData>("participantes:treasury:v2", 6 * 3600, loadTreasuries);
 
 async function loadDominance(): Promise<{ btc: number }> {
   const r = await fetchJson<{ data?: { market_cap_percentage?: { btc?: number } } }>("https://api.coingecko.com/api/v3/global", { headers: cgHeaders() }, 15000);
