@@ -109,12 +109,13 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
               <Gauge score={s.cycle.score} band={s.cycle.band} />
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="text-muted"><tr><th className="py-1">Componente</th><th>Peso</th><th>Nota</th></tr></thead>
+                  <thead className="text-muted"><tr><th className="py-1">Componente</th><th>Peso</th><th>Valor hoje</th><th>Nota</th></tr></thead>
                   <tbody>
                     {s.cycle.components.map((c) => (
                       <tr key={c.id} className="border-t border-line align-top">
                         <td className="py-1.5 pr-2">{c.label}<span className="block text-[11px] text-muted">{c.note}</span></td>
                         <td className="py-1.5">{c.weight === 0 ? "—" : `${c.weight}%`}</td>
+                        <td className="py-1.5 pr-2 text-[11px] text-gold-soft">{c.id === "calendar" ? (upcoming[0] ? `Próximo: ${eventType(upcoming[0].id)?.label ?? upcoming[0].id}, ${br(upcoming[0].date)}` : "sem evento conferido nos próximos 60 dias") : c.value ?? "indisponível"}</td>
                         <td className={`py-1.5 font-semibold ${c.score === null ? "text-muted" : ""}`}>{c.score === null ? (c.weight === 0 ? "informativo" : "indisponível") : nb(c.score, 0)}</td>
                       </tr>
                     ))}
