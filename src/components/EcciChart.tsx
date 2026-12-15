@@ -197,7 +197,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
   const reset = () => { setZoom(null); setPeriod("tudo"); };
 
   function csv() {
-    const rows = ["data;preco_usd;fluxo_usd_mi;fluxo_acumulado_usd_mi;etf_realized_price_proxy_usd", ...pts.map((p) => [p.d, p.price ?? "", p.net, p.cum, p.cost?.toFixed(0) ?? ""].join(";"))];
+    const rows = ["data;preco_usd;market_cap_usd;fluxo_usd_mi;fluxo_acumulado_usd_mi;etf_realized_price_proxy_usd", ...pts.map((p) => [p.d, p.price ?? "", p.price && p.sply ? Math.round(p.price * p.sply) : "", p.net, p.cum, p.cost?.toFixed(0) ?? ""].join(";"))];
     const el = document.createElement("a");
     el.href = URL.createObjectURL(new Blob(["﻿" + rows.join("\n")], { type: "text/csv;charset=utf-8" }));
     el.download = `ecci-fluxos-${pts[0]?.d ?? ""}-${pts[n - 1]?.d ?? ""}.csv`;
@@ -212,7 +212,15 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
     const lastP = (b >= N - 1 && live ? live.usd : null) ?? [...pts].reverse().find((p) => p.price !== null && p.price > 0)?.price ?? null;
     const flow = pts.reduce((acc, p) => acc + p.net, 0);
     const base = pts[0].cum - pts[0].net; // acumulado antes do primeiro pregão do período
+    const capAt = (p: ChartPoint | undefined) => (p && p.price && p.sply ? p.price * p.sply : null);
+    const firstC = capAt(pts.find((p) => p.price && p.sply));
+    const lastPt = [...pts].reverse().find((p) => p.price && p.sply);
+    const lastC = b >= N - 1 && live && lastPt?.sply ? live.usd * lastPt.sply : capAt(lastPt);
     return {
+      firstC, lastC,
+      dC: firstC !== null && lastC !== null ? lastC - firstC : null,
+      pC: firstC !== null && lastC !== null ? (lastC / firstC - 1) * 100 : null,
+      flowOfCap: lastC ? ((flow * 1e6) / lastC) * 100 : null,
       firstP, lastP,
       dP: firstP !== null && lastP !== null ? lastP - firstP : null,
       pP: firstP !== null && lastP !== null ? (lastP / firstP - 1) * 100 : null,
@@ -221,6 +229,8 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
     };
   }, [pts, n, b, N, live]);
   const cur = hv ?? pts[n - 1];
+  const bigUsd = (v: number) => (Math.abs(v) >= 1e12 ? `US$ ${(v / 1e12).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} tri` : `US$ ${(v / 1e9).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} bi`);
+  const bigS = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${bigUsd(Math.abs(v))}`;
   const sgn = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "");
   const tone = (v: number | null) => (v === null ? "" : v > 0 ? "text-up" : v < 0 ? "text-down" : "");
   const pc = (v: number) => `${sgn(v)}${Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
@@ -250,13 +260,23 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
         ))}
       </div>
       {sum && (
-        <div className="mb-2 grid gap-2 text-xs sm:grid-cols-2" aria-label="Resumo do período">
+        <div className="mb-2 grid gap-2 text-xs sm:grid-cols-3" aria-label="Resumo do período">
           <div className="rounded-lg border border-line bg-panel-2 p-2.5">
             <p className="text-[10px] uppercase tracking-wide text-muted">Bitcoin no período · {br(sum.d0)} a {br(sum.d1)}</p>
             {sum.dP !== null && sum.pP !== null && sum.firstP !== null && sum.lastP !== null ? (
               <>
                 <p className={`mt-0.5 text-base font-semibold ${tone(sum.dP)}`}>{usdS(sum.dP)} ({pc(sum.pP)})</p>
                 <p className="text-[11px] text-muted">{usd(sum.firstP)} → {usd(sum.lastP)}{b >= N - 1 && live ? " (ao vivo)" : ""}</p>
+              </>
+            ) : <p className="mt-0.5 text-sm text-muted">indisponível</p>}
+          </div>
+          <div className="rounded-lg border border-line bg-panel-2 p-2.5">
+            <p className="text-[10px] uppercase tracking-wide text-muted">Market cap do Bitcoin no período</p>
+            {sum.dC !== null && sum.pC !== null && sum.firstC !== null && sum.lastC !== null ? (
+              <>
+                <p className={`mt-0.5 text-base font-semibold ${tone(sum.dC)}`}>{bigS(sum.dC)} ({pc(sum.pC)})</p>
+                <p className="text-[11px] text-muted">{bigUsd(sum.firstC)} → {bigUsd(sum.lastC)}{b >= N - 1 && live ? " (ao vivo)" : ""}</p>
+                {sum.flowOfCap !== null && <p className="text-[11px] text-muted">Fluxo dos ETFs no período = <b className={tone(sum.flowOfCap)}>{pc(sum.flowOfCap)}</b> do market cap final</p>}
               </>
             ) : <p className="mt-0.5 text-sm text-muted">indisponível</p>}
           </div>
@@ -271,6 +291,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
         <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-lg border border-line bg-black/30 px-2.5 py-1.5 text-xs" aria-live="off">
           <span className="font-semibold text-white">{hv ? "Cursor" : "Último pregão"} · {br(cur.d)}</span>
           <span className="text-gold-soft">Preço: {cur.price ? usd(cur.price) : "indisponível"}</span>
+          <span className="text-white">Market cap: {cur.price && cur.sply ? bigUsd(cur.price * cur.sply) : "indisponível"}</span>
           <span className={cur.net >= 0 ? "text-up" : "text-down"}>Fluxo do dia: {mi(cur.net)}</span>
           <span className="text-[#60a5fa]">Acumulado: {mi(cur.cum)}</span>
           <span className="text-[#fb923c]">Proxy: {cur.cost ? usd(cur.cost) : "indisponível"}</span>
