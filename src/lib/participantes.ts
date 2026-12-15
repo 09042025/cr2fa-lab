@@ -109,19 +109,32 @@ export const getDominance = (): Promise<Cached<{ btc: number }>> => cached<{ btc
  * sem chave, últimos 4 anos, 10 pedidos por hora e 15 por dia. Por isso: 6 pedidos por dia, espaçados,
  * e depois de uma falha esperamos 3 horas antes de tentar de novo.
  */
-export const BG_BANDS: [string, string][] = [["u1", "coins-addr-1-BTC"], ["b1_10", "coins-addr-10-1-BTC"], ["b10_100", "coins-addr-100-10-BTC"], ["b100_1k", "coins-addr-1K-100-BTC"], ["b1k_10k", "coins-addr-10K-1K-BTC"], ["o10k", "coins-addr-10K-BTC"]];
+// ordem de prioridade: baleias primeiro, porque o limite por hora pode cortar a sequência
+export const BG_BANDS: [string, string][] = [["b1k_10k", "coins-addr-10K-1K-BTC"], ["o10k", "coins-addr-10K-BTC"], ["b100_1k", "coins-addr-1K-100-BTC"], ["b10_100", "coins-addr-100-10-BTC"], ["b1_10", "coins-addr-10-1-BTC"], ["u1", "coins-addr-1-BTC"]];
 let bgCooldown = 0;
-async function loadBgBands(): Promise<DayMap> {
-  if (Date.now() < bgCooldown) throw new Error("fonte em espera depois de uma falha");
+
+/** Cada faixa tem seu próprio cache de 24 h: se o limite do plano cortar a sequência (HTTP 429), o que já veio fica guardado e o resto é buscado depois. */
+export async function getBgBands(): Promise<{ data: DayMap | null; error?: string; have: number }> {
   const out: DayMap = {};
-  try {
-    for (const [k, path] of BG_BANDS) {
-      if (Object.keys(out).length) await sleep(1500);
-      const rows = parseHolderRows(await fetchJson<unknown>(`https://bitcoin-data.com/v1/${path}`, {}, 30000));
-      if (rows.length < 30) throw new Error(`${path} sem dados`);
-      out[k] = rows;
-    }
-  } catch (e) { bgCooldown = Date.now() + 3 * 3600 * 1000; throw e; }
-  return out;
+  let error: string | undefined, called = false;
+  for (const [k, path] of BG_BANDS) {
+    const loader = async (): Promise<Pairs> => {
+      if (Date.now() < bgCooldown) throw new Error("fonte em espera depois de uma falha");
+      if (called) await sleep(1500);
+      called = true;
+      try {
+        const rows = parseHolderRows(await fetchJson<unknown>(`https://bitcoin-data.com/v1/${path}`, {}, 30000));
+        if (rows.length < 30) throw new Error(`${path} sem dados`);
+        return rows;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "erro";
+        bgCooldown = Date.now() + (/429/.test(msg) ? 65 : 30) * 60 * 1000; // 429 = limite de 10 pedidos por hora
+        throw e;
+      }
+    };
+    const r = await cached<Pairs>(`participantes:bg:${k}:v1`, 24 * 3600, loader);
+    if (r.data) out[k] = r.data; else { error = r.error; break; }
+  }
+  const have = Object.keys(out).length;
+  return { data: have ? out : null, error: have < BG_BANDS.length ? error ?? "faixas incompletas" : undefined, have };
 }
-export const getBgBands = (): Promise<Cached<DayMap>> => cached<DayMap>("participantes:bg:v1", 24 * 3600, loadBgBands);

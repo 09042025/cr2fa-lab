@@ -1,10 +1,10 @@
-import { Fragment } from "react";
 import { requireUser } from "@/lib/auth";
 import { loadTendencia, type PillarOut } from "@/lib/tendencia-load";
 import { PILLAR_WEIGHTS, TENDENCIA_VERSION } from "@/lib/tendencia";
 import { TrendChart, TrendGauge } from "@/components/TrendChart";
 import { LiveFlowPanel, LiveHeadline } from "@/components/LiveFlow";
 import type { FlowExtra } from "@/lib/tendencia-load";
+import { DataGrid, type GridRow } from "@/components/DataGrid";
 import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -42,27 +42,11 @@ function PillarSection({ id, p, intro, color, weight, children, noChart }: { id:
           </div>
           {!noChart && <div className="mt-3"><TrendChart dates={p.chart.dates} price={p.chart.price} lines={[{ id: id, label: p.title, color, values: p.chart.score }]} defaultDays={id === "etf" ? 0 : 1095} smoothWin={id === "etf" ? 5 : 3} /></div>}
           <h3 className="mb-1 mt-4 text-sm font-semibold">Variáveis avaliadas</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[620px] text-xs">
-              <thead><tr className="text-left text-muted"><th className="py-1">Variável</th><th>Valor atual</th><th>Sinal (−1 a +1)</th><th>Peso</th><th>Regra</th></tr></thead>
-              <tbody>
-                {groups.map((g) => (
-                  <Fragment key={g}>
-                    <tr><td colSpan={5} className="pt-3 text-[11px] font-semibold uppercase tracking-wide text-gold-soft">{g}</td></tr>
-                    {p.vars.filter((v) => v.group === g).map((v) => (
-                      <tr key={v.id} className="border-t border-line align-top">
-                        <td className="py-1">{v.label}</td>
-                        <td>{v.value ?? "indisponível"}</td>
-                        <td className={sigTone(v.signal)}>{v.weight === 0 ? "não pontua" : sigText(v.signal)}</td>
-                        <td>{v.weight === 0 ? "—" : nb(v.weight, 2)}</td>
-                        <td className="text-muted">{v.rule}</td>
-                      </tr>
-                    ))}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataGrid mCols={3} template="minmax(0,2.2fr) minmax(0,0.9fr) minmax(0,0.9fr) minmax(0,0.5fr) minmax(0,2.4fr)"
+            cols={[{ label: "Variável" }, { label: "Valor atual" }, { label: "Sinal (−1 a +1)" }, { label: "Peso" }, { label: "Regra", wide: true }]}
+            rows={groups.flatMap((g): GridRow[] => [{ key: `h-${g}`, heading: g }, ...p.vars.filter((v) => v.group === g).map((v): GridRow => ({
+              key: v.id, cells: [v.label, v.value ?? "indisponível", v.weight === 0 ? "não pontua" : sigText(v.signal), v.weight === 0 ? "—" : nb(v.weight, 2), v.rule], tone: ["", "", sigTone(v.signal)],
+            }))])} />
           {p.notEvaluated.length > 0 && (
             <>
               <h3 className="mb-1 mt-4 text-sm font-semibold">Não avaliado (e por quê)</h3>
@@ -91,28 +75,18 @@ function WhoIsWho({ x }: { x: FlowExtra }) {
       )}
       <h3 className="mb-1 mt-4 text-sm font-semibold">Quem tem os bitcoins (por faixa de saldo)</h3>
       {x.cohorts.length === 0 ? <p className="text-xs text-muted">Faixas de saldo indisponíveis agora (a fonte não respondeu ou não oferece a métrica no plano gratuito).</p> : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px] text-xs">
-            <thead><tr className="text-left text-muted"><th className="py-1">Grupo</th><th>Faixa</th><th>BTC</th><th>% do supply</th><th>30 dias</th><th>90 dias</th></tr></thead>
-            <tbody>{x.cohorts.map((c) => (
-              <tr key={c.id} className="border-t border-line"><td className="py-1">{c.label}</td><td className="text-muted">{c.range}</td><td>{c.btc === null ? "indisponível" : nb(c.btc)}</td><td>{c.pctSupply === null ? "indisponível" : `${nb(c.pctSupply * 100, 1)}%`}</td><td className={chTone(c.ch30)}>{pc(c.ch30)}</td><td className={chTone(c.ch90)}>{pc(c.ch90)}</td></tr>
-            ))}</tbody>
-          </table>
-        </div>
+        <DataGrid mCols={2} template="minmax(0,1.2fr) minmax(0,1.6fr) minmax(0,1.2fr) minmax(0,1fr) minmax(0,0.9fr) minmax(0,0.9fr)"
+          cols={[{ label: "Grupo" }, { label: "Faixa" }, { label: "BTC" }, { label: "% do supply" }, { label: "30 dias" }, { label: "90 dias" }]}
+          rows={x.cohorts.map((c): GridRow => ({ key: c.id, cells: [c.label, c.range, c.btc === null ? "indisponível" : nb(c.btc), c.pctSupply === null ? "indisponível" : `${nb(c.pctSupply * 100, 1)}%`, pc(c.ch30), pc(c.ch90)], tone: ["", "", "", "", chTone(c.ch30), chTone(c.ch90)] }))} />
       )}
       <p className="mt-1 text-[11px] text-muted">Saldo no endereço, não identidade: a faixa de baleias inclui corretoras, custodiantes de ETFs e tesourarias. Saldo nas corretoras: <b>{x.exchangeBtc === null ? "indisponível" : `${nb(x.exchangeBtc)} BTC`}</b> · Stablecoins em circulação: <b>{usdBi(x.stableUsd)}</b>{x.dominance !== null && <> · Dominância do BTC: <b>{nb(x.dominance, 1)}%</b></>}.</p>
       <h3 className="mb-1 mt-4 text-sm font-semibold">Tesourarias de empresas públicas</h3>
       {!x.treasuries ? <p className="text-xs text-muted">Lista indisponível agora (a CoinGecko não respondeu). Nada foi estimado.</p> : (
         <>
           <p className="mb-1 text-[11px] text-muted">Total: {x.treasuries.totalBtc === null ? "indisponível" : `${nb(x.treasuries.totalBtc)} BTC`} · {usdBi(x.treasuries.totalUsd)}. Fonte: CoinGecko, recalculado a cada 6 horas; o preço médio muda quando a empresa divulga novas compras. Preço médio = custo total de compra ÷ BTC. Não pontua; sem histórico diário.</p>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-xs">
-              <thead><tr className="text-left text-muted"><th className="py-1">Empresa</th><th>País</th><th>BTC</th><th>Valor</th><th>Preço médio de compra</th><th>Lucro/prejuízo</th><th>% do supply</th></tr></thead>
-              <tbody>{x.treasuries.companies.slice(0, 12).map((c) => (
-                <tr key={c.name} className="border-t border-line"><td className="py-1">{c.name}{c.symbol ? <span className="text-muted"> ({c.symbol})</span> : null}</td><td className="text-muted">{c.country ?? "—"}</td><td>{nb(c.btc)}</td><td>{usdBi(c.valueUsd)}</td><td>{c.avgPrice === null ? "indisponível" : `US$ ${nb(c.avgPrice)}`}</td><td className={chTone(c.pnlPct)}>{pc(c.pnlPct)}</td><td>{c.pctSupply === null ? "—" : `${nb(c.pctSupply, 2)}%`}</td></tr>
-              ))}</tbody>
-            </table>
-          </div>
+          <DataGrid mCols={3} template="minmax(0,2.6fr) minmax(0,0.6fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.2fr) minmax(0,1.1fr) minmax(0,0.9fr)"
+            cols={[{ label: "Empresa" }, { label: "País" }, { label: "BTC" }, { label: "Valor" }, { label: "Preço médio de compra" }, { label: "Lucro/prejuízo" }, { label: "% do supply" }]}
+            rows={x.treasuries.companies.slice(0, 12).map((c): GridRow => ({ key: c.name, cells: [<>{c.name}{c.symbol ? <span className="text-muted"> ({c.symbol})</span> : null}</>, c.country ?? "—", nb(c.btc), usdBi(c.valueUsd), c.avgPrice === null ? "indisponível" : `US$ ${nb(c.avgPrice)}`, pc(c.pnlPct), c.pctSupply === null ? "—" : `${nb(c.pctSupply, 2)}%`], tone: ["", "", "", "", "", chTone(c.pnlPct)] }))} />
         </>
       )}
       <p className="mt-2 text-[11px] text-muted">Emissores de ETF (BlackRock, Fidelity, Grayscale etc.) aparecem fundo a fundo no pilar ETFs, com o fluxo diário de cada um.</p>
