@@ -24,7 +24,7 @@ export async function loadEcci() {
   let cum = 0;
   const chart: ChartPoint[] = days.map((d, i) => ({ d: d.date, price: d.price, net: d.net, cum: (cum += d.net), cost: rp.cost[i] }));
   return {
-    etf, chain, ready: true as const, summary, chart, funds,
+    etf, chain, ready: true as const, summary, chart, funds, days,
     ranking: fundRanking(days, funds),
     intel: intelligence(summary),
     studies: studyAll(days),
