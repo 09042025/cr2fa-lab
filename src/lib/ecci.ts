@@ -8,7 +8,7 @@ import { macroLiquidity, cmeHedge } from "./ecci-ext";
 import { studyAll } from "./ecci-study";
 import type { Cached } from "./market";
 
-export interface ChartPoint { d: string; price: number | null; net: number; cum: number; cost: number | null }
+export interface ChartPoint { d: string; price: number | null; net: number; cum: number; cost: number | null; /** oferta circulante de BTC no dia (Coin Metrics) */ sply: number | null }
 
 export async function loadEcci() {
   const [etf, chain, macro, cot] = await Promise.all([getEtfFlowsAll(), getBtcOnchain(), getMacro().catch(() => null), getCot().catch(() => null)]);
@@ -16,6 +16,11 @@ export async function loadEcci() {
   if (chain.data) {
     const s = chain.data.series.PriceUSD, start = chain.data.start;
     priceOf = (date) => { const v = s?.[epochDay(date) - start]; return typeof v === "number" && v > 0 ? v : null; };
+  }
+  let splyOf: (date: string) => number | null = () => null;
+  if (chain.data) {
+    const sp = chain.data.series.SplyCur, st = chain.data.start;
+    splyOf = (date) => { const v = sp?.[epochDay(date) - st]; return typeof v === "number" && v > 0 ? v : null; };
   }
   if (!etf.data) return { etf, chain, ready: false as const, diag: null };
   const days: Day[] = buildDaily(etf.data, priceOf);
@@ -28,7 +33,7 @@ export async function loadEcci() {
   const gbtc = funds.indexOf("GBTC");
   const rp = realizedProxy(days, { fundIdx: funds.map((_, k) => k).filter((k) => k !== gbtc) });
   let cum = 0;
-  const chart: ChartPoint[] = days.map((d, i) => ({ d: d.date, price: d.price, net: d.net, cum: (cum += d.net), cost: rp.cost[i] }));
+  const chart: ChartPoint[] = days.map((d, i) => ({ d: d.date, price: d.price, net: d.net, cum: (cum += d.net), cost: rp.cost[i], sply: splyOf(d.date) }));
   return {
     etf, chain, macro, cot, ready: true as const, summary, chart, funds, days,
     ranking: fundRanking(days, funds),
