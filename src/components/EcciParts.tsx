@@ -1,7 +1,8 @@
 import type { Cell } from "@/lib/ecci-calc";
+import { usdMi } from "@/lib/fmt-usd";
 
 const nb = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
-export const miFmt = (v: number | null) => (v === null ? "indisponível" : `${v < 0 ? "−" : ""}US$ ${nb(Math.abs(v))} mi`);
+export const miFmt = (v: number | null) => (v === null ? "indisponível" : usdMi(v));
 
 export function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "up" | "down" | "gold" | "muted" }) {
   const c = tone === "up" ? "text-up" : tone === "down" ? "text-down" : tone === "gold" ? "text-gold-soft" : tone === "muted" ? "text-muted" : "";
@@ -51,7 +52,7 @@ export function Heatmap({ rows, cols, cells, metric, unit = "mi" }: { rows: stri
               <th className="pr-1 text-right font-medium text-muted">{r}</th>
               {cols.map((c, j) => {
                 const cell = cells[i][j], v = val(cell);
-                return <td key={c} className="rounded px-1 py-1.5" style={{ background: bg(v) }} title={cell ? `${r} · ${c}: média ${nb(cell.mean)} mi, mediana ${nb(cell.median)} mi, ${nb(cell.pos)}% positivos, ${cell.n} observações${cell.n < 8 ? " (amostra pequena)" : ""}` : `${r} · ${c}: sem dados`}>{v === null ? "—" : metric === "pos" ? `${nb(v)}%` : nb(v)}{cell && cell.n < 8 ? "*" : ""}</td>;
+                return <td key={c} className="rounded px-1 py-1.5" style={{ background: bg(v) }} title={cell ? `${r} · ${c}: média ${usdMi(cell.mean)}, mediana ${usdMi(cell.median)}, ${nb(cell.pos)}% positivos, ${cell.n} observações${cell.n < 8 ? " (amostra pequena)" : ""}` : `${r} · ${c}: sem dados`}>{v === null ? "—" : metric === "pos" ? `${nb(v)}%` : nb(v)}{cell && cell.n < 8 ? "*" : ""}</td>;
               })}
             </tr>
           ))}
