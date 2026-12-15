@@ -298,3 +298,11 @@ test("carryForward repete o último valor só no rabo da série, até o limite",
   assert.deepEqual(carryForward([1, null, 2, 3, null, null], 14), [1, null, 2, 3, 3, 3]);
   assert.deepEqual(carryForward([1, 2, null, null, null], 2), [1, 2, 2, 2, null]);
 });
+test("médias de 300, 400 e 500 semanas usam 2100, 2800 e 3500 dias", () => {
+  const b = buildBase(synth());
+  const c = computeIndicators(b, ["wma300", "wma400", "wma500"]);
+  for (const [id, n] of [["wma300", 2100], ["wma400", 2800], ["wma500", 3500]] as [string, number][]) {
+    const s = c[id][0]; const first = s.findIndex((v) => v !== null);
+    assert.ok(first === -1 || first === n - 1, `${id} começa em ${first}`);
+  }
+});
