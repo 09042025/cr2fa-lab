@@ -237,7 +237,8 @@ export const BANDS: [number, string][] = [[20, "Possível capitulação"], [40, 
 export const bandOf = (s: number) => BANDS.find(([m]) => s < m)![1];
 
 /** ECCI Cycle Risk, parcial: usa só os componentes com dado real; os pesos são os do protocolo (hipótese, não validados) e são renormalizados. */
-export function cycleRisk(days: Day[], funds: string[]): { score: number | null; components: Component[]; confidence: number } {
+export interface CycleExt { macro?: { score: number | null; note: string } | null; deriv?: { score: number | null; note: string } | null }
+export function cycleRisk(days: Day[], funds: string[], ext: CycleExt = {}): { score: number | null; components: Component[]; confidence: number } {
   const i = days.length - 1;
   const nets = days.map((d) => d.net);
   const comps: Component[] = [];
@@ -267,10 +268,11 @@ export function cycleRisk(days: Day[], funds: string[]): { score: number | null;
   const bh = b21.filter((x): x is number => x !== null);
   comps.push({ id: "breadth", label: "Abrangência dos fluxos", weight: 5, score: b21[i] === null ? null : percentile(bh, b21[i] as number), note: "Percentil da média de 21 pregões do % de fundos com entrada." });
 
-  // Indisponíveis: sem fonte real integrada. Entram com peso e sem nota; derrubam a confiança.
-  comps.push({ id: "macro", label: "Liquidez macroeconômica", weight: 15, score: null, note: "Indisponível como nota: a liquidez do Fed (FRED) só é usada no teste H14 do backtesting; falta regra validada para virar nota." });
-  comps.push({ id: "calendar", label: "Calendário institucional", weight: 10, score: null, note: "Indisponível como nota: o calendário e os estudos de eventos já existem, mas falta regra validada para virar nota." });
-  comps.push({ id: "deriv", label: "Derivativos e hedge CME", weight: 10, score: null, note: "Indisponível: CME/CFTC ainda não integrados." });
+  // Fontes externas: entram com nota só quando o dado real chegou; senão ficam "indisponível" e derrubam a confiança (nunca viram zero).
+  comps.push({ id: "macro", label: "Liquidez macroeconômica", weight: 15, score: ext.macro?.score ?? null, note: ext.macro?.note ?? "Indisponível agora: o FRED (liquidez do Fed) não respondeu." });
+  comps.push({ id: "deriv", label: "Derivativos e hedge CME", weight: 10, score: ext.deriv?.score ?? null, note: ext.deriv?.note ?? "Indisponível agora: a CFTC (posições dos futuros de Bitcoin da CME) não respondeu." });
+  // Calendário não é direcional: fica como informação (peso 0), fora da nota e da confiança.
+  comps.push({ id: "calendar", label: "Calendário institucional", weight: 0, score: null, note: "Informativo, não pontua: datas de FOMC, CPI, Payroll e vencimentos não têm direção própria. Veja o calendário e os estudos de eventos abaixo." });
 
   const ok = comps.filter((c) => c.score !== null);
   const w = ok.reduce((s, c) => s + c.weight, 0);
@@ -345,13 +347,13 @@ export interface EcciSummary {
   priceCoverage: number; // % dos pregões com preço
 }
 
-export function summarize(days: Day[], funds: string[]): EcciSummary | null {
+export function summarize(days: Day[], funds: string[], ext: CycleExt = {}): EcciSummary | null {
   if (days.length < 30) return null;
   const i = days.length - 1;
   const nets = days.map((d) => d.net);
   const gbtc = funds.indexOf("GBTC");
   const rp = realizedProxy(days, { fundIdx: funds.map((_, k) => k).filter((k) => k !== gbtc) });
-  const cycle = cycleRisk(days, funds);
+  const cycle = cycleRisk(days, funds, ext);
   let n = 0;
   const dir = days[i].net >= 0 ? "entradas" : "saídas";
   for (let k = i; k >= 0 && (days[k].net >= 0) === (dir === "entradas"); k--) n++;
