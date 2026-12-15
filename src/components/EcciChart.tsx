@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartPoint } from "@/lib/ecci";
+import { useLiveBtc } from "./useLiveBtc";
 
 // Períodos em pregões (o gráfico começa em 11/01/2024, início dos ETFs spot). Padrão: Tudo.
 const PERIODS: [string, string, number][] = [["3m", "3 meses", 63], ["6m", "6 meses", 126], ["1a", "1 ano", 252], ["2a", "2 anos", 504], ["tudo", "Tudo", Infinity]];
@@ -39,6 +40,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
   const ptrs = useRef(new Map<number, { x: number; y: number }>());
   const gest = useRef<{ kind: "box" | "pan" | "pinch"; x0: number; a: number; b: number; dist?: number; moved?: boolean } | null>(null);
 
+  const live = useLiveBtc();
   const N = points.length;
   const perDays = PERIODS.find((p) => p[0] === period)?.[2] ?? Infinity;
   const [a, b]: [number, number] = zoom ?? [Number.isFinite(perDays) ? Math.max(0, N - perDays) : 0, N - 1];
@@ -94,7 +96,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
   const x = (i: number) => L + (n < 2 ? 0 : (i / (n - 1)) * PW);
 
   const geo = useMemo(() => {
-    const pv = pts.flatMap((p) => [on.price ? p.price : null, on.cost ? p.cost : null]).filter((v): v is number => v !== null && v > 0);
+    const pv = pts.flatMap((p) => [on.price ? p.price : null, on.cost ? p.cost : null]).concat(on.price && b >= N - 1 && live ? [live.usd] : []).filter((v): v is number => v !== null && v > 0);
     const pMin = pv.length ? Math.min(...pv) * 0.95 : 1, pMax = pv.length ? Math.max(...pv) * 1.05 : 2;
     const f = log ? (v: number) => Math.log(v) : (v: number) => v;
     const py = (v: number) => TOP + (1 - (f(v) - f(pMin)) / (f(pMax) - f(pMin) || 1)) * PH;
@@ -104,7 +106,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
     const bMax = Math.max(...pts.map((p) => Math.abs(p.net)), 1);
     const by = (v: number) => BT + BH / 2 - (v / bMax) * (BH / 2 - 2);
     return { pMin, pMax, py, cMin, cMax, cy, bMax, by };
-  }, [pts, log, on.price, on.cost, PH, BT, BH]);
+  }, [pts, log, on.price, on.cost, PH, BT, BH, live, b, N]);
 
   const path = (get: (p: ChartPoint) => number | null, y: (v: number) => number) => {
     let d = "", pen = false;
@@ -232,6 +234,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
           {on.cum && <path d={cumPath} fill="none" stroke="#60a5fa" strokeWidth="1.6" />}
           {on.cost && <path d={path((p) => p.cost, geo.py)} fill="none" stroke="#fb923c" strokeWidth="1.6" strokeDasharray="4 3" />}
           {on.price && <path d={path((p) => p.price, geo.py)} fill="none" stroke="#d4af37" strokeWidth="1.8" />}
+          {on.price && live && b >= N - 1 && (() => { const y = geo.py(live.usd); const lastX = x(n - 1); return (<g pointerEvents="none"><line x1={L} x2={W - R} y1={y} y2={y} stroke="#d4af37" strokeOpacity="0.55" strokeDasharray="2 3" /><circle cx={lastX} cy={y} r="3.5" fill="#d4af37" /><g transform={`translate(${W - R + 2},${y - 8})`}><rect width={R - 3} height="16" rx="3" fill="#d4af37" /><text x={(R - 3) / 2} y="11.5" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#0b1020">{live.usd >= 1000 ? `${(live.usd / 1000).toFixed(1)}k` : live.usd.toFixed(0)}</text></g></g>); })()}
           {on.bars && <>
             <line x1={L} x2={W - R} y1={BT + BH / 2} y2={BT + BH / 2} stroke="#24335f" />
             {pts.map((p, i) => { const y = geo.by(p.net), z = BT + BH / 2; const bw = Math.max(1, (PW / Math.max(n, 1)) * 0.7); return <rect key={i} x={x(i) - bw / 2} width={bw} y={Math.min(y, z)} height={Math.max(0.6, Math.abs(y - z))} fill={p.net >= 0 ? "#34d399" : "#f87171"} />; })}
@@ -256,7 +259,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
         </svg>
       </div>
       <p className="mt-1 text-xs text-muted">
-        Desde {points[0] ? br(points[0].d) : "—"} (início dos ETFs). Zoom: arraste uma área (mouse), use a roda, os botões + e −, ou faça pinça com dois dedos; com zoom, arraste com um dedo para andar no tempo. Duplo toque/clique volta ao período todo. Eixo esquerdo: preço (e proxy); direito: fluxo acumulado em US$ bilhões; barras: fluxo diário (US$ milhões).
+        {live ? <>Preço ao vivo: <b className="text-gold-soft">US$ {live.usd.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}</b> ({live.source}, atualiza a cada 5 s; linha pontilhada dourada no gráfico). Os fluxos dos ETFs são diários. </> : null}Desde {points[0] ? br(points[0].d) : "—"} (início dos ETFs). Zoom: arraste uma área (mouse), use a roda, os botões + e −, ou faça pinça com dois dedos; com zoom, arraste com um dedo para andar no tempo. Duplo toque/clique volta ao período todo. Eixo esquerdo: preço (e proxy); direito: fluxo acumulado em US$ bilhões; barras: fluxo diário (US$ milhões).
       </p>
     </section>
   );
