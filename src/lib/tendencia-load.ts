@@ -1,0 +1,63 @@
+import { cached, type Cached } from "./market";
+import { getBtcOnchain, getHolderPrices } from "./onchain";
+import { buildBase, type Series } from "./onchain-calc";
+import { loadEcci } from "./ecci";
+import { chainPillar, taPillar, etfPillar, consolidate, unavailablePillar, TENDENCIA_VERSION, type Pillar, type Consolidated, type PillarId } from "./tendencia";
+
+export interface ChartData { dates: string[]; score: (number | null)[]; price: (number | null)[] }
+export interface PillarOut extends Omit<Pillar, "history"> { chart: ChartData }
+export interface TendenciaOut {
+  version: string; builtAt: number;
+  pillars: Record<PillarId, PillarOut>;
+  final: Consolidated;
+  sources: { chain: string | null; holders: string | null; etf: string | null };
+}
+
+const r1 = (v: number | null) => (v === null ? null : Math.round(v * 10) / 10);
+const dateOf = (day: number) => new Date(day * 86400000).toISOString().slice(0, 10);
+
+/** Reduz o histórico para o gráfico: a partir de `from`, um ponto a cada `step` dias (sempre inclui o último). */
+function downsample(p: Pillar, price: Series, start: number, from: string, step: number): ChartData {
+  const dates: string[] = [], score: (number | null)[] = [], px: (number | null)[] = [];
+  const n = p.history.dates.length;
+  for (let i = 0; i < n; i++) {
+    const d = p.history.dates[i];
+    if (d < from) continue;
+    if ((i % step !== 0) && i !== n - 1) continue;
+    const idx = Math.floor(Date.parse(`${d}T00:00:00Z`) / 86400000) - start;
+    dates.push(d); score.push(r1(p.history.score[i])); px.push(idx >= 0 && idx < price.length ? price[idx] : null);
+  }
+  return { dates, score, price: px };
+}
+const out = (p: Pillar, chart: ChartData): PillarOut => { const { history, ...rest } = p; void history; return { ...rest, chart }; };
+
+async function build(): Promise<TendenciaOut> {
+  const [chainRaw, holders, ecci] = await Promise.all([getBtcOnchain(), getHolderPrices(), loadEcci()]);
+  let chain: Pillar | null = null, ta: Pillar | null = null, start = 0, price: Series = [];
+  if (chainRaw.data) {
+    const b = buildBase(chainRaw.data, { sth: holders.sth.data, lth: holders.lth.data });
+    start = b.start; price = b.price;
+    const dates = Array.from({ length: b.n }, (_, i) => dateOf(b.start + i));
+    chain = chainPillar(b, dates);
+    ta = taPillar(b.price, b.start, dates);
+  }
+  const etf = ecci.ready ? etfPillar(ecci.days, ecci.funds) : null;
+  if (!chain && !etf) throw new Error("sem dados on-chain nem de ETFs");
+  const final = consolidate(chain, ta, etf, start, price);
+  const noChain = (id: PillarId, t: string) => out(unavailablePillar(id, t, "Fonte de dados indisponível agora."), { dates: [], score: [], price: [] });
+  const dailyFrom = "2018-01-01";
+  const mk = (p: Pillar | null, id: PillarId, t: string): PillarOut => (p ? out(p, downsample(p, price, start, dailyFrom, 3)) : noChain(id, t));
+  const etfOut: PillarOut = etf ? out(etf, { dates: etf.history.dates, score: etf.history.score.map(r1), price: etf.history.dates.map((d) => { const idx = Math.floor(Date.parse(`${d}T00:00:00Z`) / 86400000) - start; return idx >= 0 && idx < price.length ? price[idx] : null; }) }) : noChain("etf", "ETFs");
+  final.series = { chain: final.series.chain.map(r1), ta: final.series.ta.map(r1), etf: final.series.etf.map(r1), total: final.series.total.map(r1) };
+  return {
+    version: TENDENCIA_VERSION, builtAt: Math.floor(Date.now() / 1000),
+    pillars: { chain: mk(chain, "chain", "On-chain"), ta: mk(ta, "ta", "Análise técnica"), etf: etfOut },
+    final,
+    sources: { chain: chainRaw.data ? "Coin Metrics" : null, holders: holders.sth.data && holders.lth.data ? "BGeometrics" : null, etf: ecci.ready ? "Farside Investors" : null },
+  };
+}
+
+/** Cache de 30 minutos: o cálculo percorre todo o histórico on-chain e dos ETFs. */
+export function loadTendencia(): Promise<Cached<TendenciaOut>> {
+  return cached<TendenciaOut>("tendencia:v1", 30 * 60, build);
+}
