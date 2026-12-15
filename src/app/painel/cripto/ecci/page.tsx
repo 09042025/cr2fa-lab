@@ -114,8 +114,8 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
                     {s.cycle.components.map((c) => (
                       <tr key={c.id} className="border-t border-line align-top">
                         <td className="py-1.5 pr-2">{c.label}<span className="block text-[11px] text-muted">{c.note}</span></td>
-                        <td className="py-1.5">{c.weight}%</td>
-                        <td className={`py-1.5 font-semibold ${c.score === null ? "text-muted" : ""}`}>{c.score === null ? "indisponível" : nb(c.score, 0)}</td>
+                        <td className="py-1.5">{c.weight === 0 ? "—" : `${c.weight}%`}</td>
+                        <td className={`py-1.5 font-semibold ${c.score === null ? "text-muted" : ""}`}>{c.score === null ? (c.weight === 0 ? "informativo" : "indisponível") : nb(c.score, 0)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -311,7 +311,8 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
             <h2 className="mb-2 font-semibold">Status dos dados</h2>
             <ul className="space-y-1 text-xs text-muted">
               <li>Fluxos: Farside Investors, US$ milhões, {s.nDays} pregões desde 11/01/2024 (último: {br(s.lastDate)}). Linhas sem dado não entram e nada é interpolado.</li>
-              <li>Preço do Bitcoin: Coin Metrics (fechamento diário UTC). Cobertura nos pregões: {s.priceCoverage}%.</li>
+              <li>Liquidez macro: FRED (WALCL, WTREGEN, RRPONTSYD) {d.macro?.data ? "— conectado." : "— sem resposta agora."} Derivativos CME: CFTC, relatório TFF semanal {d.cot?.data ? "— conectado." : "— sem resposta agora."}</li>
+              <li>Preço do Bitcoin: ao vivo (Binance/Coinbase/Kraken) no card e no gráfico; histórico diário: Coin Metrics (fechamento diário UTC). Cobertura nos pregões: {s.priceCoverage}%.</li>
               <li>Emissão de BTC: estimada pelo subsídio por bloco (900/dia até o halving de 20/04/2024, 450/dia depois, 225/dia a partir do halving de abril de 2028, data estimada), contando todos os dias corridos.</li>
               <li>Indisponível: AUM, BTC mantido, preço realizado real dos ETFs, 13F, CME/CFTC, macro FRED, calendário e backtests.</li>
             </ul>
@@ -323,7 +324,7 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
                 <li>Z-Score = (fluxo de hoje − média da janela) ÷ desvio padrão da janela; versão robusta usa mediana e MAD.</li>
                 <li>Supply Pressure = fluxo em BTC (fluxo em US$ ÷ preço do dia) ÷ emissão de BTC no mesmo período.</li>
                 <li>ETF Realized Price Proxy (parcial) = US$ líquidos acumulados ÷ BTC equivalentes acumulados, sem GBTC; MVRV Proxy = preço ÷ proxy. Só existe com saldo líquido positivo.</li>
-                <li>Cycle Risk = média ponderada de percentis (momentum 25%, divergência 20%, MVRV proxy 15%, abrangência 5%) renormalizada; macro (15%), calendário (10%) e CME (10%) pendentes.</li>
+                <li>Cycle Risk = média ponderada de percentis (momentum 25%, divergência 20%, MVRV proxy 15%, abrangência 5%) renormalizada; liquidez macro (15%, FRED) e derivativos CME (10%, CFTC) entram quando a fonte responde; o calendário é só informativo.</li>
                 <li>Accumulation Score = momentum 40% + persistência 25% + amplitude 20% + aceleração 15% (percentis no histórico próprio).</li>
                 <li>Pregões americanos e dias corridos são tratados explicitamente: a emissão de segunda-feira inclui o fim de semana.</li>
               </ul>
