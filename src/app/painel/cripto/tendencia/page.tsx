@@ -33,7 +33,7 @@ function PillarSection({ id, p, intro, color, weight }: { id: string; p: PillarO
               <p className="text-xs text-muted">Confiança dos dados: {p.confidence}% do peso das variáveis com dado. Última data: {p.lastDate ? br(p.lastDate) : "—"}.</p>
             </div>
           </div>
-          <div className="mt-3"><TrendChart dates={p.chart.dates} price={p.chart.price} lines={[{ id: id, label: p.title, color, values: p.chart.score }]} defaultDays={id === "etf" ? 0 : 1095} /></div>
+          <div className="mt-3"><TrendChart dates={p.chart.dates} price={p.chart.price} lines={[{ id: id, label: p.title, color, values: p.chart.score }]} defaultDays={id === "etf" ? 0 : 1095} smoothWin={id === "etf" ? 5 : 3} /></div>
           <h3 className="mb-1 mt-4 text-sm font-semibold">Variáveis avaliadas</h3>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[620px] text-xs">
@@ -116,9 +116,9 @@ export default async function TendenciaPage() {
         </div>
         <div className="mt-4">
           <h3 className="mb-1 text-sm font-semibold">Os três pilares e a síntese desde o início dos ETFs</h3>
-          <TrendChart dates={f.dates} price={f.price} defaultDays={0} lines={[
+          <TrendChart dates={f.dates} price={f.price} defaultDays={0} smoothWin={7} thin lines={[
             { id: "total", label: "Tendência Consolidada", color: "#f8fafc", values: f.series.total, width: 2.6 },
-            { id: "chain", label: "On-chain", color: "#38bdf8", values: f.series.chain },
+            { id: "chain", label: "On-chain", color: "#38bdf8", values: f.series.chain, width: 1.6 },
             { id: "ta", label: "Análise técnica", color: "#a78bfa", values: f.series.ta },
             { id: "etf", label: "ETFs", color: "#22c55e", values: f.series.etf },
           ]} />
