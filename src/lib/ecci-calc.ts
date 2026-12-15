@@ -268,8 +268,8 @@ export function cycleRisk(days: Day[], funds: string[]): { score: number | null;
   comps.push({ id: "breadth", label: "Abrangência dos fluxos", weight: 5, score: b21[i] === null ? null : percentile(bh, b21[i] as number), note: "Percentil da média de 21 pregões do % de fundos com entrada." });
 
   // Indisponíveis: sem fonte real integrada. Entram com peso e sem nota; derrubam a confiança.
-  comps.push({ id: "macro", label: "Liquidez macroeconômica", weight: 15, score: null, note: "Indisponível: fonte (FRED) ainda não integrada." });
-  comps.push({ id: "calendar", label: "Calendário institucional", weight: 10, score: null, note: "Indisponível: calendário e estudos de eventos na próxima fase." });
+  comps.push({ id: "macro", label: "Liquidez macroeconômica", weight: 15, score: null, note: "Indisponível como nota: a liquidez do Fed (FRED) só é usada no teste H14 do backtesting; falta regra validada para virar nota." });
+  comps.push({ id: "calendar", label: "Calendário institucional", weight: 10, score: null, note: "Indisponível como nota: o calendário e os estudos de eventos já existem, mas falta regra validada para virar nota." });
   comps.push({ id: "deriv", label: "Derivativos e hedge CME", weight: 10, score: null, note: "Indisponível: CME/CFTC ainda não integrados." });
 
   const ok = comps.filter((c) => c.score !== null);
