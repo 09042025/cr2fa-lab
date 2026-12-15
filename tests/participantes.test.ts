@@ -57,3 +57,8 @@ test("pilar 4: baleias acumulando e corretoras esvaziando dão nota alta; sem co
   const none = flowPillar({ start, n, dates, bands: {}, thresholds: [], supply, exchange: null, stable: null });
   assert.equal(none.pillar.available, false);
 });
+test("dados do cache (JSON) continuam utilizáveis: pares, não Map", () => {
+  const raw = { exchange: [[1, 2], [3, 4]] as [number, number][] };
+  const back = JSON.parse(JSON.stringify(raw)) as typeof raw;
+  assert.equal(new Map(back.exchange).get(3), 4);
+});
