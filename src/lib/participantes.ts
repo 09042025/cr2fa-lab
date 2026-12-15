@@ -20,7 +20,11 @@ const pairs = (m: Map<number, number>): Pairs => [...m.entries()];
 export interface CmFlowRaw { bands: DayMap; exchange: Pairs | null; thresholds: { name: string; btc: number }[]; missing: string[]; failed: string[]; catalogOk: boolean }
 
 /** "SplyAdrBalNtv1K" → 1000 BTC. */
+export const APPROX_SUPPLY = 20e6;
 export function bandThreshold(metric: string): number | null {
+  // "SplyAdrBal1in100K": saldo ≥ 1/100.000 do supply (≈ 200 BTC); existe na API gratuita, ao contrário das faixas em BTC
+  const r = /^SplyAdrBal1in(\d+)(K|M|B)?$/.exec(metric);
+  if (r) return APPROX_SUPPLY / (Number(r[1]) * (r[2] === "K" ? 1e3 : r[2] === "M" ? 1e6 : r[2] === "B" ? 1e9 : 1));
   const m = /^SplyAdrBalNtv(\d+(?:\.\d+)?)(K|M)?$/.exec(metric);
   if (!m) return null;
   return Number(m[1]) * (m[2] === "K" ? 1e3 : m[2] === "M" ? 1e6 : 1);
@@ -37,7 +41,7 @@ async function discover(): Promise<{ bands: string[]; exchange: boolean } | null
 
 async function loadCm(): Promise<CmFlowRaw> {
   const found = await discover();
-  const bandNames = found ? found.bands : ["SplyAdrBalNtv1", "SplyAdrBalNtv10", "SplyAdrBalNtv100", "SplyAdrBalNtv1K"];
+  const bandNames = found ? found.bands : ["SplyAdrBalNtv1", "SplyAdrBalNtv10", "SplyAdrBalNtv100", "SplyAdrBalNtv1K", "SplyAdrBal1in1M", "SplyAdrBal1in100K", "SplyAdrBal1in10K"];
   const wantExchange = found ? found.exchange : true;
   const bands: DayMap = {}, missing: string[] = [], failed: string[] = [];
   const list = [...bandNames, ...(wantExchange ? ["SplyExNtv"] : [])];
