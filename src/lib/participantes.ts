@@ -1,6 +1,7 @@
 import { cached, fetchJson, type Cached } from "./market";
 import { fetchMetric, sleep } from "./onchain";
 import { epochDay } from "./onchain-defs";
+import { parseHolderRows } from "./onchain-calc";
 
 /**
  * Fontes do 4º pilar (participantes e rotação de capital). Todas gratuitas e públicas; nada é inventado:
@@ -41,7 +42,8 @@ async function discover(): Promise<{ bands: string[]; exchange: boolean } | null
 
 async function loadCm(): Promise<CmFlowRaw> {
   const found = await discover();
-  const bandNames = found ? found.bands : ["SplyAdrBalNtv1", "SplyAdrBalNtv10", "SplyAdrBalNtv100", "SplyAdrBalNtv1K", "SplyAdrBal1in1M", "SplyAdrBal1in100K", "SplyAdrBal1in10K"];
+  // o plano gratuito devolve 403 para faixas de saldo; sem catálogo não vale gastar pedidos tentando adivinhar
+  const bandNames = found ? found.bands : [];
   const wantExchange = found ? found.exchange : true;
   const bands: DayMap = {}, missing: string[] = [], failed: string[] = [];
   const list = [...bandNames, ...(wantExchange ? ["SplyExNtv"] : [])];
@@ -57,7 +59,7 @@ async function loadCm(): Promise<CmFlowRaw> {
       if (m === "SplyExNtv") exchange = pairs(map); else bands[m] = pairs(map);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "erro";
-      if (/HTTP 40[04]/.test(msg)) missing.push(m); else failed.push(`${m} (${msg})`);
+      if (/HTTP 40[034]/.test(msg)) missing.push(m); else failed.push(`${m} (${msg})`);
     }
   }
   const thresholds = Object.keys(bands).map((name) => ({ name, btc: bandThreshold(name) as number })).sort((a, b) => a.btc - b.btc);
@@ -99,3 +101,25 @@ async function loadDominance(): Promise<{ btc: number }> {
   return { btc: v };
 }
 export const getDominance = (): Promise<Cached<{ btc: number }>> => cached<{ btc: number }>("participantes:dominance:v1", 30 * 60, loadDominance);
+
+/**
+ * Faixas de saldo (BTC mantido por carteiras de cada tamanho) pela BGeometrics, plano gratuito:
+ * sem chave, últimos 4 anos, 10 pedidos por hora e 15 por dia. Por isso: 6 pedidos por dia, espaçados,
+ * e depois de uma falha esperamos 3 horas antes de tentar de novo.
+ */
+export const BG_BANDS: [string, string][] = [["u1", "coins-addr-1-BTC"], ["b1_10", "coins-addr-10-1-BTC"], ["b10_100", "coins-addr-100-10-BTC"], ["b100_1k", "coins-addr-1K-100-BTC"], ["b1k_10k", "coins-addr-10K-1K-BTC"], ["o10k", "coins-addr-10K-BTC"]];
+let bgCooldown = 0;
+async function loadBgBands(): Promise<DayMap> {
+  if (Date.now() < bgCooldown) throw new Error("fonte em espera depois de uma falha");
+  const out: DayMap = {};
+  try {
+    for (const [k, path] of BG_BANDS) {
+      if (Object.keys(out).length) await sleep(1500);
+      const rows = parseHolderRows(await fetchJson<unknown>(`https://bitcoin-data.com/v1/${path}`, {}, 30000));
+      if (rows.length < 30) throw new Error(`${path} sem dados`);
+      out[k] = rows;
+    }
+  } catch (e) { bgCooldown = Date.now() + 3 * 3600 * 1000; throw e; }
+  return out;
+}
+export const getBgBands = (): Promise<Cached<DayMap>> => cached<DayMap>("participantes:bg:v1", 24 * 3600, loadBgBands);
