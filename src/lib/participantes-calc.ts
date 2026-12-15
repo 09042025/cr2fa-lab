@@ -26,6 +26,19 @@ export function buildCohorts(bands: Record<string, Series>, thresholds: { name: 
   return out;
 }
 
+/** Faixas prontas (BTC por faixa de saldo) da BGeometrics: baleias = 1.000–10.000 + acima de 10.000, etc. */
+export function buildCohortsFromBands(b: Record<string, Series>): Cohort[] {
+  const add = (x: Series | undefined, y: Series | undefined): Series | null => (x && y ? map2(x, y, (p, q) => p + q) : null);
+  const whale = add(b.b1k_10k, b.o10k) ?? b.b1k_10k ?? null;
+  const out: Cohort[] = [];
+  if (whale) out.push({ id: "whale", label: "Baleias", range: "saldo ≥ 1.000 BTC", series: whale });
+  if (b.b100_1k) out.push({ id: "shark", label: "Tubarões", range: "100 a 1.000 BTC", series: b.b100_1k });
+  if (b.b10_100) out.push({ id: "mid", label: "Médios", range: "10 a 100 BTC", series: b.b10_100 });
+  const retail = add(b.u1, b.b1_10);
+  if (retail) out.push({ id: "retail", label: "Varejo", range: "saldo < 10 BTC", series: retail });
+  return out;
+}
+
 const lastIdx = (s: Series) => { for (let i = s.length - 1; i >= 0; i--) if (s[i] !== null) return i; return -1; };
 const relChange = (s: Series, i: number, lag: number) => { const p = i >= lag ? s[i - lag] : null, c = s[i]; return c === null || p === null || p <= 0 ? null : c / p - 1; };
 
@@ -41,12 +54,13 @@ export interface FlowInput {
   start: number; n: number; dates: string[];
   bands: Record<string, Series>; thresholds: { name: string; btc: number }[];
   supply: Series | null; exchange: Series | null; stable: Map<number, number> | null;
+  bgBands?: Record<string, Series> | null;
 }
 const pct = (x: number) => `${x > 0 ? "+" : ""}${nf(1)(x * 100)}%`;
 
 export function flowPillar(inp: FlowInput): { pillar: Pillar; cohorts: CohortRow[]; exchangeBtc: number | null; stableUsd: number | null } {
   const { n } = inp;
-  const cohorts = buildCohorts(inp.bands, inp.thresholds, inp.supply);
+  const cohorts = inp.bgBands && Object.keys(inp.bgBands).length ? buildCohortsFromBands(inp.bgBands) : buildCohorts(inp.bands, inp.thresholds, inp.supply);
   const by = (id: Cohort["id"]) => cohorts.find((c) => c.id === id)?.series ?? null;
   const defs: VarDef[] = [];
   const G1 = "Quem compra e vende (faixas de saldo)", G2 = "Corretoras", G3 = "Rotação de capital";

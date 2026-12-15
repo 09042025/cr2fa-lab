@@ -64,3 +64,11 @@ test("dados do cache (JSON) continuam utilizáveis: pares, não Map", () => {
   const back = JSON.parse(JSON.stringify(raw)) as typeof raw;
   assert.equal(new Map(back.exchange).get(3), 4);
 });
+test("faixas da BGeometrics: baleias somam 1k–10k e acima de 10k; varejo soma <1 e 1–10", async () => {
+  const { buildCohortsFromBands } = await import("../src/lib/participantes-calc");
+  const k = (v: number) => [v, v, v];
+  const cs = buildCohortsFromBands({ u1: k(1), b1_10: k(2), b10_100: k(3), b100_1k: k(4), b1k_10k: k(5), o10k: k(6) });
+  const get = (id: string) => cs.find((c) => c.id === id)?.series[0];
+  assert.equal(get("whale"), 11); assert.equal(get("shark"), 4); assert.equal(get("mid"), 3); assert.equal(get("retail"), 3);
+  assert.equal(buildCohortsFromBands({}).length, 0);
+});

@@ -2,7 +2,7 @@ import { cached, type Cached } from "./market";
 import { getBtcOnchain, getHolderPrices } from "./onchain";
 import { alignSeries, buildBase, type Series } from "./onchain-calc";
 import { loadEcci } from "./ecci";
-import { getCmFlow, getStable, getTreasuries, getDominance, type TreasuryData } from "./participantes";
+import { getBgBands, getCmFlow, getStable, getTreasuries, getDominance, type TreasuryData } from "./participantes";
 import { flowPillar, type CohortRow } from "./participantes-calc";
 import { chainPillar, taPillar, etfPillar, consolidate, unavailablePillar, TENDENCIA_VERSION, type Pillar, type Consolidated, type PillarId } from "./tendencia";
 
@@ -49,26 +49,29 @@ async function build(): Promise<TendenciaOut> {
   // 4º pilar: cada fonte pode falhar sozinha sem derrubar o resto
   let flow: Pillar | null = null, flowExtra: FlowExtra | null = null;
   if (chain && chainRaw.data) try {
-    const [cm, stable, treas, dom] = await Promise.all([getCmFlow(), getStable(), getTreasuries(), getDominance()]);
+    const [cm, stable, treas, dom, bg] = await Promise.all([getCmFlow(), getStable(), getTreasuries(), getDominance(), getBgBands()]);
     const sup = chainRaw.data.series["SplyCur"] ?? null;
     const dates = chain.history.dates;
     const toSeries = (m: [number, number][]) => alignSeries(new Map(m), b0.start, b0.n);
     const bands: Record<string, Series> = {};
     if (cm.data) for (const [k, m] of Object.entries(cm.data.bands)) bands[k] = toSeries(m);
-    const res = flowPillar({ start: b0.start, n: b0.n, dates, bands, thresholds: cm.data?.thresholds ?? [], supply: sup, exchange: cm.data?.exchange ? toSeries(cm.data.exchange) : null, stable: stable.data ? new Map(stable.data) : null });
+    const bgBands: Record<string, Series> | null = bg.data ? Object.fromEntries(Object.entries(bg.data).map(([k, m]) => [k, toSeries(m)])) : null;
+    const res = flowPillar({ start: b0.start, n: b0.n, dates, bands, thresholds: cm.data?.thresholds ?? [], supply: sup, exchange: cm.data?.exchange ? toSeries(cm.data.exchange) : null, stable: stable.data ? new Map(stable.data) : null, bgBands });
     flow = res.pillar;
     const srcs: string[] = [];
     if (cm.data && (Object.keys(bands).length || cm.data.exchange)) srcs.push("Coin Metrics");
+    if (bg.data) srcs.push("BGeometrics");
     if (stable.data) srcs.push("DefiLlama");
     if (treas.data || dom.data) srcs.push("CoinGecko");
     const diag: string[] = [];
     if (!cm.data) diag.push(`Coin Metrics (faixas de saldo e corretoras): sem resposta${cm.error ? ` — ${cm.error}` : ""}.`);
     else {
       if (!cm.data.catalogOk) diag.push("Coin Metrics: o catálogo de métricas não respondeu; tentei os nomes padrão.");
-      if (!Object.keys(cm.data.bands).length) diag.push("Coin Metrics: nenhuma métrica de faixa de saldo disponível no plano gratuito.");
+      if (!Object.keys(cm.data.bands).length && !bg.data) diag.push("Coin Metrics: faixas de saldo não existem no plano gratuito (HTTP 403).");
       if (!cm.data.exchange) diag.push("Coin Metrics: saldo nas corretoras (SplyExNtv) indisponível.");
       for (const f of cm.data.failed) diag.push(`Coin Metrics falhou em ${f}.`);
     }
+    if (!bg.data) diag.push(`BGeometrics (faixas de saldo): sem resposta${bg.error ? ` — ${bg.error}` : ""}. O plano gratuito permite 15 pedidos por dia; a página tenta de novo em até 3 horas.`);
     if (!stable.data) diag.push(`DefiLlama (stablecoins): sem resposta${stable.error ? ` — ${stable.error}` : ""}.`);
     if (!treas.data) diag.push(`CoinGecko (tesourarias): sem resposta${treas.error ? ` — ${treas.error}` : ""}.`);
     flowExtra = { diag, cohorts: res.cohorts, exchangeBtc: res.exchangeBtc, stableUsd: res.stableUsd, treasuries: treas.data, dominance: dom.data?.btc ?? null, sources: srcs, missing: cm.data?.missing ?? [] };
@@ -95,5 +98,5 @@ async function build(): Promise<TendenciaOut> {
 
 /** Cache de 30 minutos: o cálculo percorre todo o histórico on-chain e dos ETFs. */
 export function loadTendencia(): Promise<Cached<TendenciaOut>> {
-  return cached<TendenciaOut>("tendencia:v4", 30 * 60, build);
+  return cached<TendenciaOut>("tendencia:v5", 30 * 60, build);
 }
