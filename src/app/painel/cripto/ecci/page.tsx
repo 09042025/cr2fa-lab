@@ -5,6 +5,7 @@ import { MIN_SAMPLE } from "@/lib/ecci-study";
 import { ECCI_VERSION, WINDOWS, Z_WINDOWS, WEEKDAYS, REGIME_LABEL, type Regime } from "@/lib/ecci-calc";
 import { EVENT_TYPES, EVENT_TIME, eventType, pointDates, nyToBrt } from "@/lib/ecci-events";
 import { EcciChart } from "@/components/EcciChart";
+import { LiveBtcStat } from "@/components/LiveBtcStat";
 import { Gauge, Heatmap, Stat, miFmt } from "@/components/EcciParts";
 import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
 
@@ -71,7 +72,7 @@ export default async function EcciPage({ searchParams }: { searchParams: Promise
 
       {/* 1. Indicadores principais */}
       <section className="my-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Indicadores principais">
-        <Stat label="Bitcoin" value={s.price ? `US$ ${nb(s.price, 0)}` : "indisponível"} sub={priceNote} tone="gold" />
+        <LiveBtcStat fallback={s.price} dailyNote={priceNote} />
         <Stat label="Fluxo do último pregão" value={miFmt(s.lastNet)} sub={`${s.streak.n} pregão(ões) seguido(s) de ${s.streak.dir}`} tone={tone(s.lastNet)} />
         <Stat label="Fluxo em 5 pregões" value={miFmt(s.sums[5])} tone={tone(s.sums[5])} />
         <Stat label="Fluxo em 21 pregões" value={miFmt(s.sums[21])} tone={tone(s.sums[21])} />
