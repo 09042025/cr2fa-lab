@@ -1,0 +1,146 @@
+import { Fragment } from "react";
+import { requireUser } from "@/lib/auth";
+import { loadTendencia, type PillarOut } from "@/lib/tendencia-load";
+import { PILLAR_WEIGHTS, TENDENCIA_VERSION } from "@/lib/tendencia";
+import { TrendChart, TrendGauge } from "@/components/TrendChart";
+import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
+
+export const dynamic = "force-dynamic";
+
+const br = (iso: string) => iso.split("-").reverse().join("/");
+const nb = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const tone = (s: number | null) => (s === null ? "text-muted" : s >= 60 ? "text-up" : s <= 40 ? "text-down" : "text-gold-soft");
+const sigText = (s: number | null) => (s === null ? "indisponível" : `${s > 0 ? "+" : ""}${nb(s, 2)}`);
+const sigTone = (s: number | null) => (s === null ? "text-muted" : s > 0.15 ? "text-up" : s < -0.15 ? "text-down" : "text-muted");
+
+function PillarSection({ id, p, intro, color, weight }: { id: string; p: PillarOut; intro: string; color: string; weight: number }) {
+  const groups = [...new Set(p.vars.map((v) => v.group))];
+  return (
+    <section id={id} className="card mb-5 p-4">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-semibold">{p.title}</h2>
+        <span className="text-xs text-muted">peso na nota final: {Math.round(weight * 100)}%</span>
+      </div>
+      <p className="mb-3 text-xs text-muted">{intro}</p>
+      {!p.available ? (
+        <p className="text-sm text-muted">{p.reason ?? "Indisponível agora."} Nenhuma nota foi inventada para este pilar.</p>
+      ) : (
+        <>
+          <div className="grid items-center gap-3 sm:grid-cols-[220px_1fr]">
+            <TrendGauge score={p.score} band={p.band} size="sm" />
+            <div className="text-sm">
+              <p><b className={tone(p.score)}>{p.band}</b> · nota {p.score === null ? "—" : nb(p.score)} de 100</p>
+              <p className="text-xs text-muted">Confiança dos dados: {p.confidence}% do peso das variáveis com dado. Última data: {p.lastDate ? br(p.lastDate) : "—"}.</p>
+            </div>
+          </div>
+          <div className="mt-3"><TrendChart dates={p.chart.dates} price={p.chart.price} lines={[{ id: id, label: p.title, color, values: p.chart.score }]} defaultDays={id === "etf" ? 0 : 1095} /></div>
+          <h3 className="mb-1 mt-4 text-sm font-semibold">Variáveis avaliadas</h3>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[620px] text-xs">
+              <thead><tr className="text-left text-muted"><th className="py-1">Variável</th><th>Valor atual</th><th>Sinal (−1 a +1)</th><th>Peso</th><th>Regra</th></tr></thead>
+              <tbody>
+                {groups.map((g) => (
+                  <Fragment key={g}>
+                    <tr><td colSpan={5} className="pt-3 text-[11px] font-semibold uppercase tracking-wide text-gold-soft">{g}</td></tr>
+                    {p.vars.filter((v) => v.group === g).map((v) => (
+                      <tr key={v.id} className="border-t border-line align-top">
+                        <td className="py-1">{v.label}</td>
+                        <td>{v.value ?? "indisponível"}</td>
+                        <td className={sigTone(v.signal)}>{v.weight === 0 ? "não pontua" : sigText(v.signal)}</td>
+                        <td>{v.weight === 0 ? "—" : nb(v.weight, 2)}</td>
+                        <td className="text-muted">{v.rule}</td>
+                      </tr>
+                    ))}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {p.notEvaluated.length > 0 && (
+            <>
+              <h3 className="mb-1 mt-4 text-sm font-semibold">Não avaliado (e por quê)</h3>
+              <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted">{p.notEvaluated.map((n) => <li key={n.label}><b>{n.label}</b>: {n.why}</li>)}</ul>
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+export default async function TendenciaPage() {
+  const user = await requireUser();
+  const isPro = user.plan === "pro";
+  const head = (
+    <>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-soft">NIZA INVEST RESEARCH</p>
+      <PageTitle title="Tendência Consolidada" subtitle="Três diagnósticos do Bitcoin em uma só leitura: on-chain, análise técnica e ETFs. Cada um mostra as variáveis avaliadas; no fim, a síntese dos três." />
+    </>
+  );
+  if (!isPro) return <>{head}<Locked feature="Tendência Consolidada" text="Síntese on-chain + análise técnica + ETFs, com gráficos e todas as variáveis avaliadas, no plano Premium." /></>;
+
+  const t = await loadTendencia();
+  if (!t.data) return <>{head}<DataStatus result={t} source="Coin Metrics e Farside" /><p className="card p-4 text-sm text-muted">Sem dados suficientes agora. Nada é simulado: assim que as fontes responderem, a página volta sozinha.</p></>;
+  const d = t.data, f = d.final;
+  const pills = [d.pillars.chain, d.pillars.ta, d.pillars.etf];
+  const first = d.pillars.etf.chart.dates;
+
+  return (
+    <>
+      {head}
+      <div className="mb-3 flex flex-wrap gap-2 text-[11px]">
+        <span className="rounded-full border border-line px-3 py-1 text-muted">Versão {TENDENCIA_VERSION}</span>
+        <span className="rounded-full border border-gold/40 px-3 py-1 text-gold-soft">Síntese por regras, não validada por backtest</span>
+      </div>
+      <DataStatus result={t} source="Coin Metrics (on-chain e preço), BGeometrics (detentores) e Farside (ETFs)" />
+
+      {/* Conclusão final */}
+      <section className="card mb-5 p-4">
+        <h2 className="mb-1 font-semibold">Conclusão: os três juntos</h2>
+        <div className="grid items-center gap-4 sm:grid-cols-[280px_1fr]">
+          <TrendGauge score={f.score} band={f.band} />
+          <div className="text-sm">
+            <p className="text-base"><b className={tone(f.score)}>{f.band ?? "indisponível"}</b>{f.score !== null && <span className="text-muted"> · nota {nb(f.score)} de 100</span>}</p>
+            <p className="mt-1 text-muted">{f.note}</p>
+            {f.confidence !== null && <p className="mt-1 text-xs text-muted">Confiança da síntese: {f.confidence}% (cobertura de dados ponderada pelos pesos).</p>}
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {pills.map((p) => (
+                <a key={p.id} href={`#${p.id}`} className="rounded-lg border border-line bg-panel-2 p-2 text-center">
+                  <p className="text-[10px] uppercase tracking-wide text-muted">{p.title} · {Math.round(PILLAR_WEIGHTS[p.id] * 100)}%</p>
+                  <p className={`text-lg font-semibold ${tone(p.score)}`}>{p.score === null ? "—" : nb(p.score)}</p>
+                  <p className="text-[11px] text-muted">{p.band ?? "indisponível"}</p>
+                </a>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="mt-4">
+          <h3 className="mb-1 text-sm font-semibold">Os três pilares e a síntese desde o início dos ETFs</h3>
+          <TrendChart dates={f.dates} price={f.price} defaultDays={0} lines={[
+            { id: "total", label: "Tendência Consolidada", color: "#f8fafc", values: f.series.total, width: 2.6 },
+            { id: "chain", label: "On-chain", color: "#38bdf8", values: f.series.chain },
+            { id: "ta", label: "Análise técnica", color: "#a78bfa", values: f.series.ta },
+            { id: "etf", label: "ETFs", color: "#22c55e", values: f.series.etf },
+          ]} />
+          <p className="mt-2 text-[11px] text-muted">Período dos pregões dos ETFs ({first.length ? br(first[0]) : "—"} em diante). Em cada data, on-chain e análise técnica usam o último valor conhecido até ela. Faixas: 0–20 baixa forte · 20–40 baixa · 40–60 neutra · 60–80 alta · 80–100 alta forte.</p>
+        </div>
+      </section>
+
+      <PillarSection id="chain" p={d.pillars.chain} color="#38bdf8" weight={PILLAR_WEIGHTS.chain} intro="Valuation do ciclo, detentores de curto e longo prazo, modelos de preço e saúde da rede de mineração. Nota alta = valuation e rede favoráveis; nota baixa = sinais de risco de ciclo." />
+      <PillarSection id="ta" p={d.pillars.ta} color="#a78bfa" weight={PILLAR_WEIGHTS.ta} intro="Tendência, momentum e sobrecompra/sobrevenda calculados só com o fechamento diário do Bitcoin (diário, semanal e mensal). Indicadores que exigem máxima, mínima ou volume não são avaliados." />
+      <PillarSection id="etf" p={d.pillars.etf} color="#22c55e" weight={PILLAR_WEIGHTS.etf} intro="Conclusão do ECCI: fluxo dos ETFs spot dos EUA, estrutura dos fundos e relação entre preço e fluxo. Nota alta = entrada de capital consistente; nota baixa = saída consistente." />
+
+      <details className="card mb-5 p-4 text-xs text-muted">
+        <summary className="cursor-pointer text-sm font-semibold text-white">Metodologia e limites</summary>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          <li>Cada variável vira um sinal de −1 (baixa) a +1 (alta) por regra fixa e visível na tabela. A nota do pilar é a média ponderada dos sinais disponíveis, convertida para 0–100 (50 = neutro). Variável sem dado sai da conta e reduz a confiança; nunca vira zero.</li>
+          <li>Pesos da síntese: on-chain {PILLAR_WEIGHTS.chain * 100}%, análise técnica {PILLAR_WEIGHTS.ta * 100}%, ETFs {PILLAR_WEIGHTS.etf * 100}%. São hipóteses iniciais, não calibradas.</li>
+          <li>Os pilares medem coisas diferentes: valuation (on-chain) pode estar favorável enquanto a tendência (análise técnica) está de queda. Quando divergem, a nota final fica perto de 50 e o aviso de divergência aparece; leia cada pilar.</li>
+          <li>Sem olhar o futuro: cada nota só usa dados conhecidos até a data; semanas e meses só entram depois de encerrados. Limiares e faixas não foram otimizados nem validados por backtest.</li>
+          <li>Fontes gratuitas: o preço vem só com fechamento diário (sem máxima, mínima e volume). Dados de detentores de curto e longo prazo cobrem só os últimos 4 anos.</li>
+        </ul>
+      </details>
+      <Disclaimer />
+    </>
+  );
+}
