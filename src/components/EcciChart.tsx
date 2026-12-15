@@ -53,7 +53,8 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
     if (!el) return;
     const measure = () => {
       const w = Math.max(280, Math.floor(el.clientWidth));
-      const h = full ? Math.max(300, Math.floor(window.innerHeight - (el.getBoundingClientRect().top + 24))) : Math.round(Math.min(460, Math.max(330, w * 0.95)));
+      // em tela cheia o gráfico ocupa exatamente o espaço que sobra no painel (sem invadir o texto de baixo)
+      const h = full ? Math.max(260, Math.floor(el.clientHeight)) : Math.round(Math.min(460, Math.max(330, w * 0.95)));
       setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
     };
     measure();
@@ -205,7 +206,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
 
   const tipW = 188, tipX = hover !== null ? (x(hover) > W / 2 ? L + 6 : W - R - tipW - 6) : 0;
   return (
-    <section ref={secRef} className={full ? "fixed inset-0 z-50 flex min-w-0 flex-col overflow-auto bg-[#0b1020] p-3" : "min-w-0"}>
+    <section ref={secRef} className={full ? "fixed inset-0 z-50 flex min-w-0 flex-col overflow-hidden bg-[#0b1020] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" : "min-w-0"}>
       <div className="mb-2 grid grid-cols-5 gap-1.5 text-xs sm:flex sm:flex-wrap sm:items-center" role="group" aria-label="Período">
         {PERIODS.map(([k, l]) => <button key={k} type="button" aria-pressed={!zoom && period === k} className={`btn w-full !px-1 !py-1.5 sm:w-auto sm:!px-3 ${!zoom && period === k ? "btn-gold" : "btn-ghost"}`} onClick={() => { setPeriod(k); setZoom(null); }}>{l}</button>)}
       </div>
@@ -226,8 +227,8 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
           </label>
         ))}
       </div>
-      <div ref={wrapRef} className={full ? "min-h-0 flex-1" : ""}>
-        <svg ref={svgRef} width={W} height={H} className="block select-none rounded-lg bg-black/40" style={{ touchAction: "pan-y" }} role="img" aria-label="Preço do Bitcoin, fluxo acumulado e fluxo diário dos ETFs"
+      <div ref={wrapRef} className={full ? "relative min-h-0 flex-1" : "relative"} style={full ? undefined : { height: size.h }}>
+        <svg ref={svgRef} width={W} height={H} className="absolute left-0 top-0 block select-none rounded-lg bg-black/40" style={{ touchAction: "pan-y" }} role="img" aria-label="Preço do Bitcoin, fluxo acumulado e fluxo diário dos ETFs"
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={(e) => { if (e.pointerType === "mouse" && !gest.current) setHover(null); }} onDoubleClick={reset}>
           {ticks.map((t, i) => <g key={i}><line x1={L} x2={W - R} y1={t.y} y2={t.y} stroke="#1f2b4d" /><text x={L - 5} y={t.y + 3} textAnchor="end" fontSize="10" fill="#9fb0d8">{t.v >= 1000 ? `${(t.v / 1000).toFixed(0)}k` : t.v.toFixed(0)}</text></g>)}
           {on.cum && <><text x={W - R + 5} y={TOP + 9} fontSize="10" fill="#60a5fa">{(geo.cMax / 1000).toFixed(1)} bi</text><text x={W - R + 5} y={TOP + PH} fontSize="10" fill="#60a5fa">{(geo.cMin / 1000).toFixed(1)} bi</text></>}
@@ -258,7 +259,7 @@ export function EcciChart({ points }: { points: ChartPoint[] }) {
           )}
         </svg>
       </div>
-      <p className="mt-1 text-xs text-muted">
+      <p className={`mt-1 shrink-0 text-xs text-muted ${full ? "max-h-24 overflow-auto" : ""}`}>
         {live ? <>Preço ao vivo: <b className="text-gold-soft">US$ {live.usd.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}</b> ({live.source}, atualiza a cada 5 s; linha pontilhada dourada no gráfico). Os fluxos dos ETFs são diários. </> : null}Desde {points[0] ? br(points[0].d) : "—"} (início dos ETFs). Zoom: arraste uma área (mouse), use a roda, os botões + e −, ou faça pinça com dois dedos; com zoom, arraste com um dedo para andar no tempo. Duplo toque/clique volta ao período todo. Eixo esquerdo: preço (e proxy); direito: fluxo acumulado em US$ bilhões; barras: fluxo diário (US$ milhões).
       </p>
     </section>
