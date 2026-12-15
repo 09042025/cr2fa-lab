@@ -9,6 +9,8 @@ import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
+const PILLAR_SHORT: Record<string, string> = { chain: "On-chain", ta: "Análise técnica", etf: "ETFs", flow: "Participantes" };
+const PILLAR_COLOR: Record<string, string> = { chain: "#38bdf8", ta: "#a78bfa", etf: "#22c55e", flow: "#f59e0b" };
 const br = (iso: string) => iso.split("-").reverse().join("/");
 const nb = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const tone = (s: number | null) => (s === null ? "text-muted" : s >= 60 ? "text-up" : s <= 40 ? "text-down" : "text-gold-soft");
@@ -148,22 +150,25 @@ export default async function TendenciaPage() {
       {/* Conclusão final */}
       <section className="card mb-5 p-4">
         <h2 className="mb-1 font-semibold">Conclusão: os quatro juntos</h2>
-        <div className="grid items-center gap-4 sm:grid-cols-[280px_1fr]">
-          <LiveHeadline part="gauge" scores={liveScores} />
-          <div className="text-sm">
+        <div className="grid items-center gap-x-6 gap-y-3 sm:grid-cols-[280px_1fr]">
+          <div className="mx-auto w-full max-w-[280px]"><LiveHeadline part="gauge" scores={liveScores} /></div>
+          <div className="space-y-1.5 text-sm">
             <LiveHeadline part="text" scores={liveScores} />
-            <p className="mt-1 text-muted">{f.note}</p>
-            {f.confidence !== null && <p className="mt-1 text-xs text-muted">Confiança da síntese: {f.confidence}% (cobertura de dados ponderada pelos pesos).</p>}
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {pills.map((p) => (
-                <a key={p.id} href={`#${p.id}`} className="rounded-lg border border-line bg-panel-2 p-2 text-center">
-                  <p className="text-[10px] uppercase tracking-wide text-muted">{p.title} · {Math.round(PILLAR_WEIGHTS[p.id] * 100)}%</p>
-                  <p className={`text-lg font-semibold ${tone(p.score)}`}>{p.score === null ? "—" : nb(p.score)}</p>
-                  <p className="text-[11px] text-muted">{p.band ?? "indisponível"}</p>
-                </a>
-              ))}
-            </div>
+            <p className="text-muted">{f.note}</p>
+            {f.confidence !== null && <p className="text-xs text-muted">Confiança da síntese: {f.confidence}% (cobertura de dados ponderada pelos pesos).</p>}
           </div>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {pills.map((p) => (
+            <a key={p.id} href={`#${p.id}`} className="flex min-h-[132px] flex-col items-center justify-between rounded-lg border border-line border-t-2 bg-panel-2 px-2 py-3 text-center" style={{ borderTopColor: PILLAR_COLOR[p.id] }}>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{PILLAR_SHORT[p.id]}</p>
+              <p className={`text-3xl font-semibold leading-none ${tone(p.score)}`}>{p.score === null ? "—" : nb(p.score)}</p>
+              <div>
+                <p className="text-xs text-white">{p.band ?? "indisponível"}</p>
+                <p className="text-[10px] text-muted">peso {Math.round(PILLAR_WEIGHTS[p.id] * 100)}%</p>
+              </div>
+            </a>
+          ))}
         </div>
         <div className="mt-4">
           <h3 className="mb-1 text-sm font-semibold">Os quatro pilares e a síntese desde o início dos ETFs</h3>
