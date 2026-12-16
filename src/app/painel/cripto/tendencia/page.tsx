@@ -6,13 +6,14 @@ import { LiveFlowPanel, LiveHeadline } from "@/components/LiveFlow";
 import type { FlowExtra } from "@/lib/tendencia-load";
 import { usdMi } from "@/lib/fmt-usd";
 import { BAND_LEGEND, buildResumo } from "@/lib/tendencia-resumo";
+import type { DerivExtra } from "@/lib/tendencia-load";
 import { DataGrid, type GridRow } from "@/components/DataGrid";
 import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
-const PILLAR_SHORT: Record<string, string> = { chain: "On-chain", ta: "Análise técnica", etf: "ETFs", flow: "Participantes" };
-const PILLAR_COLOR: Record<string, string> = { chain: "#38bdf8", ta: "#a78bfa", etf: "#22c55e", flow: "#f59e0b" };
+const PILLAR_SHORT: Record<string, string> = { chain: "On-chain", ta: "Análise técnica", etf: "ETFs", flow: "Participantes", deriv: "Derivativos" };
+const PILLAR_COLOR: Record<string, string> = { chain: "#38bdf8", ta: "#a78bfa", etf: "#22c55e", flow: "#f59e0b", deriv: "#ec4899" };
 const br = (iso: string) => iso.split("-").reverse().join("/");
 const nb = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const tone = (s: number | null) => (s === null ? "text-muted" : s >= 60 ? "text-up" : s <= 40 ? "text-down" : "text-gold-soft");
@@ -21,7 +22,21 @@ const sigTone = (s: number | null) => (s === null ? "text-muted" : s > 0.15 ? "t
 
 const soldTone = (r: { id: string; btc: number | null }) => r.btc === null ? "text-muted" : (r.id === "exch" ? r.btc < 0 : r.btc > 0) ? "text-up" : "text-down";
 
-function PillarSection({ id, p, intro, color, weight, children, noChart }: { id: string; p: PillarOut; intro: string; color: string; weight: number; children?: React.ReactNode; noChart?: boolean }) {
+function DerivNote({ x }: { x: DerivExtra }) {
+  return (
+    <div className="mt-4 text-xs text-muted">
+      <h3 className="mb-1 text-sm font-semibold text-white">Fonte e limites</h3>
+      <ul className="list-disc space-y-0.5 pl-5">
+        <li>Fonte: {x.sources.length ? x.sources.join(", ") : "nenhuma respondeu agora"}. A Deribit é só uma parte do mercado de derivativos (a maior parte dos futuros está na Binance, Bybit, OKX e CME): os números mostram o posicionamento nela, não no mercado inteiro.</li>
+        <li>Histórico próprio: {x.histDays} {x.histDays === 1 ? "dia guardado" : "dias guardados"} pelo app. O interesse em aberto contra o preço precisa de 7 dias; o histórico do financiamento (30 dias) e do DVOL (1 ano) vem da própria Deribit.</li>
+        <li>Financiamento e long/short da Binance entram ao vivo no pilar de participantes (pelo seu aparelho). Aqui o financiamento é o da Deribit.</li>
+        <li>Gamma e max pain são estimativas: ninguém publica quem está comprado ou vendido em opções, então usa-se a convenção de mercado (operadores comprados em calls e vendidos em puts).</li>
+        {x.diag.map((t) => <li key={t} className="text-gold-soft">{t}</li>)}
+      </ul>
+    </div>
+  );
+}
+function PillarSection({ id, p, intro, color, weight, children, noChart, unavailable }: { id: string; p: PillarOut; intro: string; color: string; weight: number; children?: React.ReactNode; noChart?: boolean; unavailable?: string }) {
   const groups = [...new Set(p.vars.map((v) => v.group))];
   return (
     <section id={id} className="card mb-5 p-4">
@@ -32,7 +47,7 @@ function PillarSection({ id, p, intro, color, weight, children, noChart }: { id:
       <p className="mb-3 text-xs text-muted">{intro}</p>
       {!p.available ? (
         <>
-          <p className="text-sm text-muted">A parte diária está indisponível agora ({p.reason ?? "fontes sem resposta"}). Nenhuma nota foi inventada; a parte ao vivo continua abaixo e entra na conclusão ao vivo.</p>
+          <p className="text-sm text-muted">{unavailable ? `${unavailable} Nenhuma nota foi inventada.` : `A parte diária está indisponível agora (${p.reason ?? "fontes sem resposta"}). Nenhuma nota foi inventada; a parte ao vivo continua abaixo e entra na conclusão ao vivo.`}</p>
           {children}
         </>
       ) : (
@@ -143,15 +158,15 @@ export default async function TendenciaPage() {
       <PageTitle title="Tendência Consolidada" subtitle="Quatro diagnósticos do Bitcoin em uma só leitura: on-chain, análise técnica, ETFs e quem está comprando e vendendo (ao vivo). Cada um mostra as variáveis avaliadas; no fim, a síntese." />
     </>
   );
-  if (!isPro) return <>{head}<Locked feature="Tendência Consolidada" text="Síntese on-chain + análise técnica + ETFs + participantes ao vivo, com gráficos e todas as variáveis avaliadas, no plano Premium." /></>;
+  if (!isPro) return <>{head}<Locked feature="Tendência Consolidada" text="Síntese on-chain + análise técnica + ETFs + participantes + derivativos, com gráficos e todas as variáveis avaliadas, no plano Premium." /></>;
 
   const t = await loadTendencia();
   if (!t.data) return <>{head}<DataStatus result={t} source="Coin Metrics e Farside" /><p className="card p-4 text-sm text-muted">Sem dados suficientes agora. Nada é simulado: assim que as fontes responderem, a página volta sozinha.</p></>;
   const d = t.data, f = d.final;
-  const pills = [d.pillars.chain, d.pillars.ta, d.pillars.etf, d.pillars.flow];
+  const pills = [d.pillars.chain, d.pillars.ta, d.pillars.etf, d.pillars.flow, d.pillars.deriv];
   const first = d.pillars.etf.chart.dates;
   const resumo = buildResumo(d.pillars, f.score, d.flowExtra?.trava ?? false);
-  const liveScores = { chain: d.pillars.chain.score, ta: d.pillars.ta.score, etf: d.pillars.etf.score, flowStructural: d.pillars.flow.score };
+  const liveScores = { chain: d.pillars.chain.score, ta: d.pillars.ta.score, etf: d.pillars.etf.score, flowStructural: d.pillars.flow.score, deriv: d.pillars.deriv.score };
 
   return (
     <>
@@ -173,9 +188,9 @@ export default async function TendenciaPage() {
             {f.confidence !== null && <p className="text-xs text-muted">Confiança da síntese: {f.confidence}% (cobertura de dados ponderada pelos pesos).</p>}
           </div>
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {pills.map((p) => (
-            <a key={p.id} href={`#${p.id}`} className="flex min-h-[132px] flex-col items-center justify-between rounded-lg border border-line border-t-2 bg-panel-2 px-2 py-3 text-center" style={{ borderTopColor: PILLAR_COLOR[p.id] }}>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+          {pills.map((p, i) => (
+            <a key={p.id} href={`#${p.id}`} className={`${i === pills.length - 1 && pills.length % 2 === 1 ? "col-span-2 sm:col-span-1" : ""} flex min-h-[132px] flex-col items-center justify-between rounded-lg border border-line border-t-2 bg-panel-2 px-2 py-3 text-center`} style={{ borderTopColor: PILLAR_COLOR[p.id] }}>
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{PILLAR_SHORT[p.id]}</p>
               <p className={`text-3xl font-semibold leading-none ${tone(p.score)}`}>{p.score === null ? "—" : nb(p.score)}</p>
               <div>
@@ -193,8 +208,8 @@ export default async function TendenciaPage() {
           <ul className="list-disc space-y-0.5 pl-5 text-muted">{resumo.overallWhy.map((t) => <li key={t}>{t}</li>)}</ul>
           <p className="mb-1 mt-3 font-semibold text-white">O que cada pilar indica</p>
           <div className="grid gap-2 sm:grid-cols-2">
-            {resumo.pillars.map((q) => (
-              <div key={q.id} className="rounded-lg border border-line p-2" style={{ borderTopColor: PILLAR_COLOR[q.id], borderTopWidth: 2 }}>
+            {resumo.pillars.map((q, i) => (
+              <div key={q.id} className={`${i === resumo.pillars.length - 1 && resumo.pillars.length % 2 === 1 ? "sm:col-span-2" : ""} rounded-lg border border-line p-2`} style={{ borderTopColor: PILLAR_COLOR[q.id], borderTopWidth: 2 }}>
                 <p className="font-semibold text-white">{PILLAR_SHORT[q.id]} · <span className={tone(q.score)}>{q.score === null ? "indisponível" : `${nb(q.score)} · ${q.band}`}</span></p>
                 <p className="mt-0.5 text-muted">{q.meaning}</p>
                 {q.because.length > 0 && <p className="mt-1 text-muted"><b className="text-white">Principais motivos:</b> {q.because.join("; ")}.</p>}
@@ -215,13 +230,14 @@ export default async function TendenciaPage() {
           <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[11px] text-muted">{resumo.caveats.map((t) => <li key={t}>{t}</li>)}</ul>
         </div>
         <div className="mt-4">
-          <h3 className="mb-1 text-sm font-semibold">Os quatro pilares e a síntese desde o início dos ETFs</h3>
+          <h3 className="mb-1 text-sm font-semibold">Os cinco pilares e a síntese desde o início dos ETFs</h3>
           <TrendChart dates={f.dates} price={f.price} defaultDays={0} smoothWin={7} thin lines={[
             { id: "total", label: "Tendência Consolidada", color: "#f8fafc", values: f.series.total, width: 2.6 },
             { id: "chain", label: "On-chain", color: "#38bdf8", values: f.series.chain, width: 1.6 },
             { id: "ta", label: "Análise técnica", color: "#a78bfa", values: f.series.ta },
             { id: "etf", label: "ETFs", color: "#22c55e", values: f.series.etf },
             { id: "flow", label: "Participantes", color: "#f59e0b", values: f.series.flow },
+            { id: "deriv", label: "Derivativos", color: "#ec4899", values: f.series.deriv },
           ]} />
           <p className="mt-2 text-[11px] text-muted">Período dos pregões dos ETFs ({first.length ? br(first[0]) : "—"} em diante). Em cada data, on-chain e análise técnica usam o último valor conhecido até ela. Faixas: 0–20 baixa forte · 20–40 baixa · 40–60 neutra · 60–80 alta · 80–100 alta forte.</p>
         </div>
@@ -236,11 +252,15 @@ export default async function TendenciaPage() {
         <LiveFlowPanel structural={d.pillars.flow.score} />
       </PillarSection>
 
+      <PillarSection id="deriv" noChart p={d.pillars.deriv} color="#ec4899" weight={PILLAR_WEIGHTS.deriv} unavailable="A Deribit não respondeu agora." intro="Posicionamento alavancado e proteção. Futuros: taxa de financiamento (quem paga a quem), basis (prêmio do futuro sobre o à vista), interesse em aberto contra o preço e profundidade do livro. Opções: put/call, skew (quanto custa a proteção contra queda), volatilidade implícita (DVOL), estrutura a termo e gamma estimado. Nota alta = alavancagem saudável e pouca proteção cara; nota baixa = excesso de alavancagem, medo precificado ou volatilidade de estresse.">
+        {d.derivExtra && <DerivNote x={d.derivExtra} />}
+      </PillarSection>
+
       <details className="card mb-5 p-4 text-xs text-muted">
         <summary className="cursor-pointer text-sm font-semibold text-white">Metodologia e limites</summary>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>Cada variável vira um sinal de −1 (baixa) a +1 (alta) por regra fixa e visível na tabela. A nota do pilar é a média ponderada dos sinais disponíveis, convertida para 0–100 (50 = neutro). Variável sem dado sai da conta e reduz a confiança; nunca vira zero.</li>
-          <li>Pesos da síntese: on-chain {PILLAR_WEIGHTS.chain * 100}%, análise técnica {PILLAR_WEIGHTS.ta * 100}%, ETFs {PILLAR_WEIGHTS.etf * 100}%, participantes e rotação de capital {PILLAR_WEIGHTS.flow * 100}%. São hipóteses iniciais, não calibradas.</li>
+          <li>Pesos da síntese: on-chain {PILLAR_WEIGHTS.chain * 100}%, análise técnica {PILLAR_WEIGHTS.ta * 100}%, ETFs {PILLAR_WEIGHTS.etf * 100}%, participantes e rotação de capital {PILLAR_WEIGHTS.flow * 100}%, derivativos {PILLAR_WEIGHTS.deriv * 100}%. São hipóteses iniciais, não calibradas.</li>
           <li>Os pilares medem coisas diferentes: valuation (on-chain) pode estar favorável enquanto a tendência (análise técnica) está de queda. Quando divergem, a nota final fica perto de 50 e o aviso de divergência aparece; leia cada pilar.</li>
           <li>Sem olhar o futuro: cada nota só usa dados conhecidos até a data; semanas e meses só entram depois de encerrados. Limiares e faixas não foram otimizados nem validados por backtest.</li>
           <li>Participantes: não há nomes de carteiras por endereço (base paga); o ao vivo só existe com a página aberta e usa o tamanho da ordem como indicador, não a identidade. Fontes gratuitas: o preço vem só com fechamento diário (sem máxima, mínima e volume). Dados de detentores de curto e longo prazo cobrem só os últimos 4 anos.</li>
