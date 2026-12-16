@@ -60,3 +60,13 @@ test("mergeNews limita quantos itens cada fonte pode ocupar", () => {
   assert.equal(out.filter((x) => x.source === "A").length, 5);
   assert.equal(out.filter((x) => x.source === "B").length, 3);
 });
+
+import { TOPICS as TP, parseFeed as pf2, mergeNews as mn2 } from "../src/lib/news";
+test("aba Cripto pós-quântica existe e filtra só assuntos quânticos (inclusive Atom do GitHub)", () => {
+  const t = TP.find((x) => x.id === "pos-quantica");
+  assert.ok(t && t.hub?.url === "https://bitcoin.com.br/pos-quantico" && t.feeds.length >= 8);
+  const feed = t!.feeds.find((f) => f.source.startsWith("GitHub"))!;
+  const atom = `<feed><entry><title>BIP360: update P2MR spec</title><link href="https://github.com/bitcoin/bips/commit/abc"/><updated>2026-12-16T10:00:00Z</updated></entry><entry><title>BIP 99: typo</title><link href="https://github.com/bitcoin/bips/commit/def"/><updated>2026-12-16T11:00:00Z</updated></entry></feed>`;
+  const items = mn2([{ feed, items: pf2(atom, feed.source) }]);
+  assert.deepEqual(items.map((i) => i.url), ["https://github.com/bitcoin/bips/commit/abc"]);
+});
