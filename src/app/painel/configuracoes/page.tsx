@@ -8,6 +8,9 @@ import { getMember, MAX_BIO } from "@/lib/feed";
 import { CommunityProfileForm } from "@/components/FeedClient";
 import { FaceIdSettings } from "@/components/FaceId";
 import { listPasskeys } from "@/lib/passkey";
+import { DigestSettings } from "@/components/DigestSettings";
+import { getPrefs } from "@/lib/digest";
+import { mailEnabled } from "@/lib/mail";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Configurações" };
@@ -36,6 +39,14 @@ export default async function SettingsPage() {
         <h2 className="mb-3 font-semibold">Face ID</h2>
         <FaceIdSettings keys={listPasskeys(user.id).map((k) => ({ id: k.id, name: k.name }))} />
       </section>
+
+      {user.plan === "pro" && (
+        <section className="card mb-6 p-5">
+          <h2 className="mb-1 font-semibold">Avisos por e-mail</h2>
+          <p className="mb-3 text-sm text-muted">Enviados para {user.email}. Informativos, não são recomendação de investimento.</p>
+          <DigestSettings daily={getPrefs(user).daily} urgent={getPrefs(user).urgent} mailOn={mailEnabled()} />
+        </section>
+      )}
 
       <section className="card mb-6 p-5">
         <h2 className="mb-4 font-semibold">Alterar senha</h2>

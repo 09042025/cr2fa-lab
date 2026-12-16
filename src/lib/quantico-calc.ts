@@ -22,6 +22,8 @@ export interface QuantumNow {
   news7: number | null; news30: number | null;
   bip360: number | null; // 1 Draft · 2 Complete · 3 Deployed · 0 encerrado
   recentPrs: BipPr[]; recentTopics: DelvTopic[];
+  /** Manchetes das últimas 36 h que parecem relatar um ataque quântico consumado (palavras-chave; pode dar falso alarme). */
+  hot?: { title: string; url: string; at: number }[];
 }
 
 const DAY = 86400;
@@ -82,7 +84,7 @@ export function countHeadlines(items: { title: string; at: number }[], nowSec: n
   return { n7, n30 };
 }
 
-export function computeQuantum(a: { prs: BipPr[]; topics: DelvTopic[]; news: { n7: number; n30: number } | null; bip360: number | null; oldestPrAt: number | null; nowSec: number }): QuantumNow {
+export function computeQuantum(a: { prs: BipPr[]; topics: DelvTopic[]; news: { n7: number; n30: number } | null; bip360: number | null; oldestPrAt: number | null; nowSec: number; hot?: { title: string; url: string; at: number }[] }): QuantumNow {
   const now = a.nowSec, cut = now - 30 * DAY;
   const win = a.oldestPrAt === null ? 0 : Math.min(30, Math.max(0, Math.floor((now - a.oldestPrAt) / DAY)));
   const act = a.prs.filter((p) => p.at >= cut);
@@ -90,7 +92,7 @@ export function computeQuantum(a: { prs: BipPr[]; topics: DelvTopic[]; news: { n
   return {
     at: now * 1000, prsActive: act.length, prsMerged: act.filter((p) => p.state === "merged").length, prsOpen: a.prs.filter((p) => p.state === "open").length, prWindowDays: win,
     topics30: tp.length, posts30: tp.reduce((s, t) => s + t.posts, 0), news7: a.news?.n7 ?? null, news30: a.news?.n30 ?? null, bip360: a.bip360,
-    recentPrs: [...a.prs].sort((x, y) => y.at - x.at).slice(0, 8), recentTopics: [...a.topics].sort((x, y) => y.at - x.at).slice(0, 8),
+    recentPrs: [...a.prs].sort((x, y) => y.at - x.at).slice(0, 8), recentTopics: [...a.topics].sort((x, y) => y.at - x.at).slice(0, 8), hot: a.hot ?? [],
   };
 }
 
@@ -142,4 +144,18 @@ export function quantumPillar(inp: QuantumInput): Pillar {
     { label: "Qualidade técnica das propostas", why: "só contamos atividade e status, não julgamos o mérito" },
   ];
   return pillarFrom("quantum", "Pós-quântico: preparação e atenção", defs, inp.dates, notEv, 0.4);
+}
+
+const HOT_ACTION = /quebr|hack|crack|broke|breach|exploit|stolen|roub|drena|drain|comprometid/i;
+const HOT_TARGET = /ecdsa|secp256k1|schnorr|chave privada|private key|bitcoin|btc|criptografia/i;
+/** Manchetes das últimas 36 h que juntam "quântico" + ação de ataque + alvo (Bitcoin/criptografia). Regra por palavras-chave: pode dar falso alarme. */
+export function hotHeadlines(items: { title: string; url: string; at: number }[], nowSec: number): { title: string; url: string; at: number }[] {
+  const seen = new Set<string>();
+  const out: { title: string; url: string; at: number }[] = [];
+  for (const it of items) {
+    if (it.at < nowSec - 36 * 3600 || !QUANTUM.test(it.title) || !HOT_ACTION.test(it.title) || !HOT_TARGET.test(it.title)) continue;
+    if (seen.has(it.url)) continue;
+    seen.add(it.url); out.push({ title: it.title, url: it.url, at: it.at });
+  }
+  return out.sort((a, b) => b.at - a.at).slice(0, 3);
 }

@@ -1,7 +1,7 @@
 import { cached, fetchJson } from "./market";
 import { db } from "./db";
 import { fetchFeed, gnews, gnewsEn } from "./news";
-import { computeQuantum, countHeadlines, parseBipPulls, parseBipStatus, parseDelving, type QuantumNow } from "./quantico-calc";
+import { computeQuantum, countHeadlines, hotHeadlines, parseBipPulls, parseBipStatus, parseDelving, type QuantumNow } from "./quantico-calc";
 
 /**
  * Medições em tempo real do tema pós-quântico, só com fontes públicas e gratuitas (as mesmas que a página bitcoin.com.br/pos-quantico
@@ -12,7 +12,7 @@ const GH = "https://api.github.com/repos/bitcoin/bips";
 const GH_HEADERS = { accept: "application/vnd.github+json" };
 
 export function getQuantumNow() {
-  return cached<QuantumNow>("quantum:now:v1", 15 * 60, async () => {
+  return cached<QuantumNow>("quantum:now:v2", 15 * 60, async () => {
     const nowSec = Math.floor(Date.now() / 1000);
     const [pulls, delv, status, newsPt, newsEn] = await Promise.allSettled([
       Promise.all([1, 2, 3].map((page) => fetchJson<unknown>(`${GH}/pulls?state=all&sort=updated&direction=desc&per_page=100&page=${page}`, { headers: GH_HEADERS }, 20000))),
@@ -33,7 +33,7 @@ export function getQuantumNow() {
     const topics = delv.status === "fulfilled" ? parseDelving(delv.value) : [];
     const items = [...(newsPt.status === "fulfilled" ? newsPt.value : []), ...(newsEn.status === "fulfilled" ? newsEn.value : [])];
     const news = newsPt.status === "fulfilled" || newsEn.status === "fulfilled" ? countHeadlines(items, nowSec) : null;
-    const res = computeQuantum({ prs, topics, news, bip360: status.status === "fulfilled" ? parseBipStatus(status.value) : null, oldestPrAt: oldest, nowSec });
+    const res = computeQuantum({ prs, topics, news, bip360: status.status === "fulfilled" ? parseBipStatus(status.value) : null, oldestPrAt: oldest, nowSec, hot: hotHeadlines(items, nowSec) });
     // fonte que não respondeu: não deixa contagem 0 parecer dado real
     if (pulls.status === "rejected") { res.prsActive = NaN; res.prsMerged = NaN; res.prsOpen = NaN; res.prWindowDays = 0; }
     if (delv.status === "rejected") { res.topics30 = NaN; res.posts30 = NaN; }
