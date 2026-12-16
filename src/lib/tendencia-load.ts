@@ -10,18 +10,22 @@ import { derivPillar, type DerivMetrics } from "./derivativos-calc";
 import { futuresEnabled, getLiquidations } from "./futures";
 import { getCot } from "./cftc";
 import { cmeHedge } from "./ecci-ext";
+import { getMacroSet, getPegStress, getKimchi } from "./macro";
+import { macroPillar, type CorrRow } from "./macro-calc";
 import { chainPillar, taPillar, etfPillar, consolidate, unavailablePillar, TENDENCIA_VERSION, type Pillar, type Consolidated, type PillarId } from "./tendencia";
 
 export interface ChartData { dates: string[]; score: (number | null)[]; price: (number | null)[] }
 export interface PillarOut extends Omit<Pillar, "history"> { chart: ChartData }
 export interface FlowExtra { cohorts: CohortRow[]; exchangeBtc: number | null; stableUsd: number | null; treasuries: TreasuryData | null; dominance: number | null; sources: string[]; missing: string[]; diag: string[]; sold: WhoSold | null; trava: boolean }
 export interface DerivExtra { now: DerivMetrics | null; sources: string[]; diag: string[]; histDays: number }
+export interface MacroExtra { corr: CorrRow[]; kimchi: { premium: number; krw: number; usd: number; fx: number } | null; sources: string[]; diag: string[] }
 export interface TendenciaOut {
   version: string; builtAt: number;
   pillars: Record<PillarId, PillarOut>;
   final: Consolidated;
   flowExtra: FlowExtra | null;
   derivExtra: DerivExtra | null;
+  macroExtra: MacroExtra | null;
   sources: { chain: string | null; holders: string | null; etf: string | null };
 }
 
@@ -64,7 +68,7 @@ async function build(): Promise<TendenciaOut> {
     const bands: Record<string, Series> = {};
     if (cm.data) for (const [k, m] of Object.entries(cm.data.bands)) bands[k] = toSeries(m);
     const bgBands: Record<string, Series> | null = bg.data ? Object.fromEntries(Object.entries(bg.data).map(([k, m]) => [k, toSeries(m)])) : null;
-    const res = flowPillar({ start: b0.start, n: b0.n, dates, bands, thresholds: cm.data?.thresholds ?? [], supply: sup, exchange: cm.data?.exchange ? toSeries(cm.data.exchange) : null, stable: stable.data ? new Map(stable.data) : null, bgBands });
+    const res = flowPillar({ start: b0.start, n: b0.n, dates, bands, thresholds: cm.data?.thresholds ?? [], supply: sup, price, exchange: cm.data?.exchange ? toSeries(cm.data.exchange) : null, stable: stable.data ? new Map(stable.data) : null, bgBands });
     flow = res.pillar;
     const srcs: string[] = [];
     if (cm.data && (Object.keys(bands).length || cm.data.exchange)) srcs.push("Coin Metrics");
@@ -112,23 +116,44 @@ async function build(): Promise<TendenciaOut> {
     console.error("[tendencia] pilar 5 falhou", e instanceof Error ? e.message : e);
     deriv = null; derivExtra = { now: null, sources: [], histDays: 0, diag: [`Erro ao montar o pilar: ${e instanceof Error ? e.message : "desconhecido"}`] };
   }
+  // 6º pilar: liquidez, macro e estabilidade (FRED + DefiLlama). Também isolado.
+  let macro: Pillar | null = null, macroExtra: MacroExtra | null = null;
+  if (chain) try {
+    const [setR, pegR] = await Promise.all([getMacroSet(), getPegStress()]);
+    const diag: string[] = [];
+    if (!setR.data) diag.push(`FRED: sem resposta${setR.error ? ` — ${setR.error}` : ""}.`);
+    else if (setR.data.failed.length) diag.push(`FRED: não responderam ${setR.data.failed.join(", ")}; as variáveis que dependem delas saem da conta.`);
+    if (!pegR.data) diag.push(`DefiLlama (preço das stablecoins): sem resposta${pegR.error ? ` — ${pegR.error}` : ""}.`);
+    let kimchi: MacroExtra["kimchi"] = null;
+    const fx = setR.data?.series.DEXKOUS; const fxLast = fx?.length ? fx[fx.length - 1].v : null;
+    try { kimchi = (await getKimchi(fxLast)).data; } catch { /* informativo */ }
+    if (!kimchi) diag.push("Prêmio coreano: sem resposta da Upbit, da Coinbase ou do câmbio dólar/won.");
+    if (setR.data) {
+      const r = macroPillar({ start: b0.start, n: b0.n, dates: chain.history.dates, price, fred: setR.data.series, peg: pegR.data });
+      macro = r.pillar;
+      macroExtra = { corr: r.corr, kimchi, diag, sources: ["FRED", ...(pegR.data ? ["DefiLlama"] : []), ...(kimchi ? ["Upbit"] : [])] };
+    } else macroExtra = { corr: [], kimchi, diag, sources: [] };
+  } catch (e) {
+    console.error("[tendencia] pilar 6 falhou", e instanceof Error ? e.message : e);
+    macro = null; macroExtra = { corr: [], kimchi: null, sources: [], diag: [`Erro ao montar o pilar: ${e instanceof Error ? e.message : "desconhecido"}`] };
+  }
   const etf = ecci.ready ? etfPillar(ecci.days, ecci.funds) : null;
   if (!chain && !etf) throw new Error("sem dados on-chain nem de ETFs");
-  const final = consolidate(chain, ta, etf, start, price, flow, deriv);
+  const final = consolidate(chain, ta, etf, start, price, flow, deriv, macro);
   const noChain = (id: PillarId, t: string) => out(unavailablePillar(id, t, "Fonte de dados indisponível agora."), { dates: [], score: [], price: [] });
   const dailyFrom = "2018-01-01";
   const mk = (p: Pillar | null, id: PillarId, t: string): PillarOut => (p ? out(p, downsample(p, price, start, dailyFrom, 3)) : noChain(id, t));
   const etfOut: PillarOut = etf ? out(etf, { dates: etf.history.dates, score: etf.history.score.map(r1), price: etf.history.dates.map((d) => { const idx = Math.floor(Date.parse(`${d}T00:00:00Z`) / 86400000) - start; return idx >= 0 && idx < price.length ? price[idx] : null; }) }) : noChain("etf", "ETFs");
-  final.series = { chain: final.series.chain.map(r1), ta: final.series.ta.map(r1), etf: final.series.etf.map(r1), flow: final.series.flow.map(r1), deriv: final.series.deriv.map(r1), total: final.series.total.map(r1) };
+  final.series = { chain: final.series.chain.map(r1), ta: final.series.ta.map(r1), etf: final.series.etf.map(r1), flow: final.series.flow.map(r1), deriv: final.series.deriv.map(r1), macro: final.series.macro.map(r1), total: final.series.total.map(r1) };
   return {
     version: TENDENCIA_VERSION, builtAt: Math.floor(Date.now() / 1000),
-    pillars: { chain: mk(chain, "chain", "On-chain"), ta: mk(ta, "ta", "Análise técnica"), etf: etfOut, flow: mk(flow, "flow", "Participantes e rotação de capital"), deriv: mk(deriv, "deriv", "Derivativos: futuros e opções") },
-    final, flowExtra, derivExtra,
+    pillars: { chain: mk(chain, "chain", "On-chain"), ta: mk(ta, "ta", "Análise técnica"), etf: etfOut, flow: mk(flow, "flow", "Participantes e rotação de capital"), deriv: mk(deriv, "deriv", "Derivativos: futuros e opções"), macro: mk(macro, "macro", "Liquidez, macro e estabilidade") },
+    final, flowExtra, derivExtra, macroExtra,
     sources: { chain: chainRaw.data ? "Coin Metrics" : null, holders: holders.sth.data && holders.lth.data ? "BGeometrics" : null, etf: ecci.ready ? "Farside Investors" : null },
   };
 }
 
 /** Cache de 30 minutos: o cálculo percorre todo o histórico on-chain e dos ETFs. */
 export function loadTendencia(): Promise<Cached<TendenciaOut>> {
-  return cached<TendenciaOut>("tendencia:v8", 30 * 60, build);
+  return cached<TendenciaOut>("tendencia:v9", 30 * 60, build);
 }

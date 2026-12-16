@@ -39,10 +39,10 @@ test("conclusão ao vivo renormaliza os pesos e mistura 70/30", () => {
   assert.equal(blendFlow(null, 20), 20);
   assert.equal(blendFlow(null, null), null);
   const r = liveFinal({ chain: 60, ta: 40, etf: 50, flowStructural: null }, null);
-  assert.equal(r.flow, null); assert.ok(Math.abs((r.score as number) - (0.25 * 60 + 0.2 * 40 + 0.2 * 50) / 0.65) < 1e-9);
+  assert.equal(r.flow, null); assert.ok(Math.abs((r.score as number) - (0.2 * 60 + 0.15 * 40 + 0.15 * 50) / 0.5) < 1e-9);
   assert.equal(liveFinal({ chain: null, ta: null, etf: 50, flowStructural: null }, null).score, null);
   const d = liveFinal({ chain: 60, ta: 40, etf: 50, flowStructural: null, deriv: 20 }, null); // o 5º pilar entra na conta com peso 15%
-  assert.ok(Math.abs((d.score as number) - (0.25 * 60 + 0.2 * 40 + 0.2 * 50 + 0.15 * 20) / 0.8) < 1e-9);
+  assert.ok(Math.abs((d.score as number) - (0.2 * 60 + 0.15 * 40 + 0.15 * 50 + 0.15 * 20) / 0.65) < 1e-9);
 });
 test("pilar 4: baleias acumulando e corretoras esvaziando dão nota alta; sem corretoras reduz confiança", () => {
   const n = 200, start = 0, dates = Array.from({ length: n }, (_, i) => new Date(i * 86400000).toISOString().slice(0, 10));
@@ -60,6 +60,20 @@ test("pilar 4: baleias acumulando e corretoras esvaziando dão nota alta; sem co
   assert.ok(noEx.pillar.vars.some((v) => v.id === "exch30" && !v.available));
   const none = flowPillar({ start, n, dates, bands: {}, thresholds: [], supply, exchange: null, stable: null });
   assert.equal(none.pillar.available, false);
+});
+test("SSR: com preço, o indicador existe; stablecoins crescendo mais que o Bitcoin dá sinal favorável", () => {
+  const n = 400, start = 0, dates = Array.from({ length: n }, (_, i) => new Date(i * 86400000).toISOString().slice(0, 10));
+  const supply = Array.from({ length: n }, () => 19e6 as number | null);
+  const price = Array.from({ length: n }, () => 30000 as number | null);
+  const stable = new Map<number, number>(); for (let i = 0; i < n; i++) stable.set(i, 1e11 * (1 + i / 50)); // stablecoins dobram e depois crescem 8x; Bitcoin parado
+  const k = (v: number) => Array.from({ length: n }, () => v);
+  const bands = { SplyAdrBalNtv1K: k(5e6), SplyAdrBalNtv100: k(8e6), SplyAdrBalNtv10: k(10e6) };
+  const th = [{ name: "SplyAdrBalNtv10", btc: 10 }, { name: "SplyAdrBalNtv100", btc: 100 }, { name: "SplyAdrBalNtv1K", btc: 1000 }];
+  const withPx = flowPillar({ start, n, dates, bands, thresholds: th, supply, price, exchange: null, stable });
+  const ssr = withPx.pillar.vars.find((v) => v.id === "ssr");
+  assert.ok(ssr && ssr.available && (ssr.signal as number) > 0.5, JSON.stringify(ssr));
+  const noPx = flowPillar({ start, n, dates, bands, thresholds: th, supply, exchange: null, stable });
+  assert.equal(noPx.pillar.vars.some((v) => v.id === "ssr"), false);
 });
 test("dados do cache (JSON) continuam utilizáveis: pares, não Map", () => {
   const raw = { exchange: [[1, 2], [3, 4]] as [number, number][] };

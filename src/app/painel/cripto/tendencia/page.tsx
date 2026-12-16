@@ -6,14 +6,14 @@ import { LiveFlowPanel, LiveHeadline } from "@/components/LiveFlow";
 import type { FlowExtra } from "@/lib/tendencia-load";
 import { usdMi } from "@/lib/fmt-usd";
 import { BAND_LEGEND, buildResumo } from "@/lib/tendencia-resumo";
-import type { DerivExtra } from "@/lib/tendencia-load";
+import type { DerivExtra, MacroExtra } from "@/lib/tendencia-load";
 import { DataGrid, type GridRow } from "@/components/DataGrid";
 import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
-const PILLAR_SHORT: Record<string, string> = { chain: "On-chain", ta: "Análise técnica", etf: "ETFs", flow: "Participantes", deriv: "Derivativos" };
-const PILLAR_COLOR: Record<string, string> = { chain: "#38bdf8", ta: "#a78bfa", etf: "#22c55e", flow: "#f59e0b", deriv: "#ec4899" };
+const PILLAR_SHORT: Record<string, string> = { chain: "On-chain", ta: "Análise técnica", etf: "ETFs", flow: "Participantes", deriv: "Derivativos", macro: "Macro" };
+const PILLAR_COLOR: Record<string, string> = { chain: "#38bdf8", ta: "#a78bfa", etf: "#22c55e", flow: "#f59e0b", deriv: "#ec4899", macro: "#14b8a6" };
 const br = (iso: string) => iso.split("-").reverse().join("/");
 const nb = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const tone = (s: number | null) => (s === null ? "text-muted" : s >= 60 ? "text-up" : s <= 40 ? "text-down" : "text-gold-soft");
@@ -22,6 +22,28 @@ const sigTone = (s: number | null) => (s === null ? "text-muted" : s > 0.15 ? "t
 
 const soldTone = (r: { id: string; btc: number | null }) => r.btc === null ? "text-muted" : (r.id === "exch" ? r.btc < 0 : r.btc > 0) ? "text-up" : "text-down";
 
+function MacroNote({ x }: { x: MacroExtra }) {
+  const cf = (c: number | null) => (c === null ? "indisponível" : nb(c, 2));
+  const ct = (c: number | null) => (c === null ? "text-muted" : c >= 0.5 ? "text-up" : c <= -0.5 ? "text-down" : "");
+  return (
+    <div className="mt-4 text-xs text-muted">
+      <h3 className="mb-1 text-sm font-semibold text-white">Correlação do Bitcoin com outros mercados</h3>
+      {x.corr.length === 0 ? <p>Sem séries de mercado agora.</p> : (
+        <DataGrid mCols={3} template="minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)" cols={[{ label: "Mercado" }, { label: "30 dias" }, { label: "90 dias" }, { label: "180 dias" }]}
+          rows={x.corr.map((r): GridRow => ({ key: r.label, cells: [r.label, cf(r.c30), cf(r.c90), cf(r.c180)], tone: ["", ct(r.c30), ct(r.c90), ct(r.c180)] }))} />
+      )}
+      <p className="mt-1">De −1 a +1, usando retornos entre pregões consecutivos. Perto de +1 = anda junto; perto de −1 = anda contra; perto de 0 = descolado. Informativo, exceto o regime com o Nasdaq, que pontua.</p>
+      <h3 className="mb-1 mt-3 text-sm font-semibold text-white">Prêmio coreano (kimchi)</h3>
+      <p>{x.kimchi ? `${x.kimchi.premium >= 0 ? "+" : "−"}${nb(Math.abs(x.kimchi.premium) * 100, 2)}%: preço do Bitcoin na Upbit (₩ ${nb(x.kimchi.krw, 0)}) contra o preço em dólar (US$ ${nb(x.kimchi.usd, 0)}) convertido pelo câmbio dólar/won (${nb(x.kimchi.fx, 0)}). Prêmio alto indica demanda de varejo asiático; negativo, demanda fraca. Informativo, não pontua.` : "indisponível agora."}</p>
+      <h3 className="mb-1 mt-3 text-sm font-semibold text-white">Fonte e limites</h3>
+      <ul className="list-disc space-y-0.5 pl-5">
+        <li>Fontes: {x.sources.length ? x.sources.join(", ") : "nenhuma respondeu agora"}. Cada série entra com defasagem de publicação (por exemplo, o M2 só vale 45 dias depois do mês), para não usar dado ainda não divulgado.</li>
+        <li>É um retrato do dólar e dos EUA, não da liquidez global: somar todos os bancos centrais não tem fonte gratuita consolidada.</li>
+        {x.diag.map((t) => <li key={t} className="text-gold-soft">{t}</li>)}
+      </ul>
+    </div>
+  );
+}
 function DerivNote({ x }: { x: DerivExtra }) {
   return (
     <div className="mt-4 text-xs text-muted">
@@ -158,15 +180,15 @@ export default async function TendenciaPage() {
       <PageTitle title="Tendência Consolidada" subtitle="Quatro diagnósticos do Bitcoin em uma só leitura: on-chain, análise técnica, ETFs e quem está comprando e vendendo (ao vivo). Cada um mostra as variáveis avaliadas; no fim, a síntese." />
     </>
   );
-  if (!isPro) return <>{head}<Locked feature="Tendência Consolidada" text="Síntese on-chain + análise técnica + ETFs + participantes + derivativos, com gráficos e todas as variáveis avaliadas, no plano Premium." /></>;
+  if (!isPro) return <>{head}<Locked feature="Tendência Consolidada" text="Síntese on-chain + análise técnica + ETFs + participantes + derivativos + macro, com gráficos e todas as variáveis avaliadas, no plano Premium." /></>;
 
   const t = await loadTendencia();
   if (!t.data) return <>{head}<DataStatus result={t} source="Coin Metrics e Farside" /><p className="card p-4 text-sm text-muted">Sem dados suficientes agora. Nada é simulado: assim que as fontes responderem, a página volta sozinha.</p></>;
   const d = t.data, f = d.final;
-  const pills = [d.pillars.chain, d.pillars.ta, d.pillars.etf, d.pillars.flow, d.pillars.deriv];
+  const pills = [d.pillars.chain, d.pillars.ta, d.pillars.etf, d.pillars.flow, d.pillars.deriv, d.pillars.macro];
   const first = d.pillars.etf.chart.dates;
   const resumo = buildResumo(d.pillars, f.score, d.flowExtra?.trava ?? false);
-  const liveScores = { chain: d.pillars.chain.score, ta: d.pillars.ta.score, etf: d.pillars.etf.score, flowStructural: d.pillars.flow.score, deriv: d.pillars.deriv.score };
+  const liveScores = { chain: d.pillars.chain.score, ta: d.pillars.ta.score, etf: d.pillars.etf.score, flowStructural: d.pillars.flow.score, deriv: d.pillars.deriv.score, macro: d.pillars.macro.score };
 
   return (
     <>
@@ -188,7 +210,7 @@ export default async function TendenciaPage() {
             {f.confidence !== null && <p className="text-xs text-muted">Confiança da síntese: {f.confidence}% (cobertura de dados ponderada pelos pesos).</p>}
           </div>
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {pills.map((p, i) => (
             <a key={p.id} href={`#${p.id}`} className={`${i === pills.length - 1 && pills.length % 2 === 1 ? "col-span-2 sm:col-span-1" : ""} flex min-h-[132px] flex-col items-center justify-between rounded-lg border border-line border-t-2 bg-panel-2 px-2 py-3 text-center`} style={{ borderTopColor: PILLAR_COLOR[p.id] }}>
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{PILLAR_SHORT[p.id]}</p>
@@ -230,7 +252,7 @@ export default async function TendenciaPage() {
           <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[11px] text-muted">{resumo.caveats.map((t) => <li key={t}>{t}</li>)}</ul>
         </div>
         <div className="mt-4">
-          <h3 className="mb-1 text-sm font-semibold">Os cinco pilares e a síntese desde o início dos ETFs</h3>
+          <h3 className="mb-1 text-sm font-semibold">Os seis pilares e a síntese desde o início dos ETFs</h3>
           <TrendChart dates={f.dates} price={f.price} defaultDays={0} smoothWin={7} thin lines={[
             { id: "total", label: "Tendência Consolidada", color: "#f8fafc", values: f.series.total, width: 2.6 },
             { id: "chain", label: "On-chain", color: "#38bdf8", values: f.series.chain, width: 1.6 },
@@ -238,6 +260,7 @@ export default async function TendenciaPage() {
             { id: "etf", label: "ETFs", color: "#22c55e", values: f.series.etf },
             { id: "flow", label: "Participantes", color: "#f59e0b", values: f.series.flow },
             { id: "deriv", label: "Derivativos", color: "#ec4899", values: f.series.deriv },
+            { id: "macro", label: "Macro", color: "#14b8a6", values: f.series.macro },
           ]} />
           <p className="mt-2 text-[11px] text-muted">Período dos pregões dos ETFs ({first.length ? br(first[0]) : "—"} em diante). Em cada data, on-chain e análise técnica usam o último valor conhecido até ela. Faixas: 0–20 baixa forte · 20–40 baixa · 40–60 neutra · 60–80 alta · 80–100 alta forte.</p>
         </div>
@@ -256,11 +279,15 @@ export default async function TendenciaPage() {
         {d.derivExtra && <DerivNote x={d.derivExtra} />}
       </PillarSection>
 
+      <PillarSection id="macro" p={d.pillars.macro} color="#14b8a6" weight={PILLAR_WEIGHTS.macro} unavailable="O FRED não respondeu agora." intro="O ambiente em que o Bitcoin opera. Liquidez do dólar (balanço do Fed menos Tesouro e reverse repo, M2), dólar e juros reais (custo de oportunidade), estresse (spread de crédito, VIX, stablecoins) e o quanto o Bitcoin anda junto com as ações. Nota alta = liquidez e risco favoráveis; nota baixa = liquidez apertando ou estresse.">
+        {d.macroExtra && <MacroNote x={d.macroExtra} />}
+      </PillarSection>
+
       <details className="card mb-5 p-4 text-xs text-muted">
         <summary className="cursor-pointer text-sm font-semibold text-white">Metodologia e limites</summary>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>Cada variável vira um sinal de −1 (baixa) a +1 (alta) por regra fixa e visível na tabela. A nota do pilar é a média ponderada dos sinais disponíveis, convertida para 0–100 (50 = neutro). Variável sem dado sai da conta e reduz a confiança; nunca vira zero.</li>
-          <li>Pesos da síntese: on-chain {PILLAR_WEIGHTS.chain * 100}%, análise técnica {PILLAR_WEIGHTS.ta * 100}%, ETFs {PILLAR_WEIGHTS.etf * 100}%, participantes e rotação de capital {PILLAR_WEIGHTS.flow * 100}%, derivativos {PILLAR_WEIGHTS.deriv * 100}%. São hipóteses iniciais, não calibradas.</li>
+          <li>Pesos da síntese: on-chain {PILLAR_WEIGHTS.chain * 100}%, análise técnica {PILLAR_WEIGHTS.ta * 100}%, ETFs {PILLAR_WEIGHTS.etf * 100}%, participantes e rotação de capital {PILLAR_WEIGHTS.flow * 100}%, derivativos {PILLAR_WEIGHTS.deriv * 100}%, liquidez e macro {PILLAR_WEIGHTS.macro * 100}%. São hipóteses iniciais, não calibradas.</li>
           <li>Os pilares medem coisas diferentes: valuation (on-chain) pode estar favorável enquanto a tendência (análise técnica) está de queda. Quando divergem, a nota final fica perto de 50 e o aviso de divergência aparece; leia cada pilar.</li>
           <li>Sem olhar o futuro: cada nota só usa dados conhecidos até a data; semanas e meses só entram depois de encerrados. Limiares e faixas não foram otimizados nem validados por backtest.</li>
           <li>Participantes: não há nomes de carteiras por endereço (base paga); o ao vivo só existe com a página aberta e usa o tamanho da ordem como indicador, não a identidade. Fontes gratuitas: o preço vem só com fechamento diário (sem máxima, mínima e volume). Dados de detentores de curto e longo prazo cobrem só os últimos 4 anos.</li>
