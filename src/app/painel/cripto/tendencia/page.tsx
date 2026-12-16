@@ -227,7 +227,7 @@ export default async function TendenciaPage() {
 
       {/* Conclusão final */}
       <section className="card mb-5 p-4">
-        <h2 className="mb-1 font-semibold">Conclusão: os quatro juntos</h2>
+        <h2 className="mb-1 font-semibold">Conclusão: os seis juntos</h2>
         <div className="grid items-center gap-x-6 gap-y-3 sm:grid-cols-[280px_1fr]">
           <div className="mx-auto w-full max-w-[280px]"><LiveHeadline part="gauge" scores={liveScores} /></div>
           <div className="space-y-1.5 text-sm">
@@ -239,7 +239,7 @@ export default async function TendenciaPage() {
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {pills.map((p, i) => (
             <a key={p.id} href={`#${p.id}`} className={`${i === pills.length - 1 && pills.length % 2 === 1 ? "col-span-2 sm:col-span-1" : ""} flex min-h-[132px] flex-col items-center justify-between rounded-lg border border-line border-t-2 bg-panel-2 px-2 py-3 text-center`} style={{ borderTopColor: PILLAR_COLOR[p.id] }}>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{PILLAR_SHORT[p.id]}</p>
+              <p className="flex h-8 items-center justify-center text-[11px] font-semibold uppercase leading-tight tracking-wide text-muted">{PILLAR_SHORT[p.id]}</p>
               <p className={`text-3xl font-semibold leading-none ${tone(p.score)}`}>{p.score === null ? "—" : nb(p.score)}</p>
               <div>
                 <p className="text-xs text-white">{p.band ?? "indisponível"}</p>
