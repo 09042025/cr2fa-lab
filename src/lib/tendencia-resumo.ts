@@ -9,13 +9,14 @@ export const BAND_LEGEND: { band: string; range: string; title: string; text: st
   { band: "Alta forte", range: "80 a 100", title: "Alta forte", text: "Quase todos os sinais apontam para cima ao mesmo tempo." },
 ];
 
-const TITLE: Record<PillarId, string> = { chain: "On-chain", ta: "Análise técnica", etf: "ETFs", flow: "Rotação de capital", deriv: "Derivativos: futuros e opções", macro: "Liquidez, macro e estabilidade" };
+const TITLE: Record<PillarId, string> = { chain: "On-chain", ta: "Análise técnica", etf: "ETFs", flow: "Rotação de capital", deriv: "Derivativos: futuros e opções", macro: "Liquidez, macro e estabilidade", quantum: "Pós-quântico: preparação e atenção" };
 const MEANING: Record<PillarId, { up: string; mid: string; down: string }> = {
   chain: { up: "O preço está barato ou saudável em relação ao custo de quem segura e à atividade da rede. Historicamente, essa região é de acumulação.", mid: "O preço está em faixa intermediária frente ao custo e à atividade da rede.", down: "O preço está caro ou esticado em relação ao custo de quem segura: região de risco de topo." },
   ta: { up: "Tendência e força do preço positivas: preço acima das médias e momentum de alta.", mid: "Tendência indefinida: preço perto das médias, sem momentum claro.", down: "Tendência e força do preço negativas: preço abaixo das médias e momentum de baixa." },
   etf: { up: "O dinheiro institucional está entrando nos ETFs de Bitcoin.", mid: "Entradas e saídas dos ETFs estão equilibradas.", down: "O dinheiro institucional está saindo dos ETFs de Bitcoin." },
   flow: { up: "Os grupos grandes estão comprando e há capital novo (stablecoins) entrando no mercado.", mid: "Compra e venda entre os grupos estão equilibradas.", down: "Grupos grandes reduzem posição e há menos capital novo esperando para comprar." },
   deriv: { up: "Os derivativos mostram alavancagem saudável (financiamento e basis moderados) e pouca procura por proteção contra queda.", mid: "Futuros e opções sem excesso nem estresse claros.", down: "Os derivativos mostram excesso de alavancagem, proteção contra queda cara ou volatilidade de estresse." },
+  quantum: { up: "A comunidade de desenvolvimento está ativa na defesa contra a computação quântica (propostas de BIP andando, discussão técnica intensa) e as manchetes estão calmas.", mid: "Defesa quântica e atenção da mídia em ritmo normal.", down: "Pouco movimento nas propostas de defesa quântica ou pressão forte de manchetes sobre o tema. Não há ataque quântico conhecido." },
   macro: { up: "O ambiente macro ajuda: liquidez do dólar em expansão, dólar e juros reais cedendo e crédito sem estresse.", mid: "Liquidez e risco macro sem direção clara.", down: "O ambiente macro atrapalha: liquidez em contração, dólar ou juros reais subindo, ou estresse no crédito e na volatilidade." },
 };
 const CHANGE: Record<PillarId, string> = {
@@ -24,6 +25,7 @@ const CHANGE: Record<PillarId, string> = {
   etf: "os ETFs voltarem a registrar entradas líquidas por vários dias",
   flow: "as stablecoins voltarem a crescer e tubarões e médios pararem de reduzir posição",
   deriv: "o financiamento e o basis voltarem à faixa saudável, a volatilidade implícita cair e a proteção contra queda (skew) ficar mais barata",
+  quantum: "as propostas de BIP resistentes a computação quântica avançarem (por exemplo, o BIP-360) e o ritmo de manchetes voltar ao normal",
   macro: "a liquidez do Fed voltar a crescer, o dólar e os juros reais recuarem e o spread de crédito e o VIX cederem",
 };
 
@@ -34,7 +36,7 @@ const contrib = (v: VarRow) => (v.signal === null || v.weight <= 0 ? null : v.si
 const line = (v: VarRow) => `${v.label}${v.value ? `: ${v.value}` : ""}`;
 
 export function buildResumo(p: Partial<Record<PillarId, { id: PillarId; score: number | null; band: string | null; vars: VarRow[]; available: boolean }>>, finalScore: number | null, trava: boolean): Resumo {
-  const ids: PillarId[] = ["chain", "ta", "etf", "flow", "deriv", "macro"];
+  const ids: PillarId[] = ["chain", "ta", "etf", "flow", "deriv", "macro", "quantum"];
   const pillars: PillarSummary[] = ids.map((id) => {
     const x = p[id] ?? { id, score: null, band: null, vars: [], available: false };
     const s = x.available ? x.score : null;

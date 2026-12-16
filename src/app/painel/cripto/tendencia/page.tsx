@@ -7,14 +7,14 @@ import type { FlowExtra } from "@/lib/tendencia-load";
 import { usdMi } from "@/lib/fmt-usd";
 import LiqPanel from "@/components/LiqPanel";
 import { BAND_LEGEND, buildResumo } from "@/lib/tendencia-resumo";
-import type { DerivExtra, MacroExtra } from "@/lib/tendencia-load";
+import type { DerivExtra, MacroExtra, QuantumExtra } from "@/lib/tendencia-load";
 import { DataGrid, type GridRow } from "@/components/DataGrid";
 import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
-const PILLAR_SHORT: Record<string, string> = { chain: "On-chain", ta: "Análise técnica", etf: "ETFs", flow: "Rotação de capital", deriv: "Derivativos", macro: "Macro" };
-const PILLAR_COLOR: Record<string, string> = { chain: "#38bdf8", ta: "#a78bfa", etf: "#22c55e", flow: "#f59e0b", deriv: "#ec4899", macro: "#14b8a6" };
+const PILLAR_SHORT: Record<string, string> = { chain: "On-chain", ta: "Análise técnica", etf: "ETFs", flow: "Rotação de capital", deriv: "Derivativos", macro: "Macro", quantum: "Pós-quântico" };
+const PILLAR_COLOR: Record<string, string> = { chain: "#38bdf8", ta: "#a78bfa", etf: "#22c55e", flow: "#f59e0b", deriv: "#ec4899", macro: "#14b8a6", quantum: "#a3e635" };
 const br = (iso: string) => iso.split("-").reverse().join("/");
 const nb = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const tone = (s: number | null) => (s === null ? "text-muted" : s >= 60 ? "text-up" : s <= 40 ? "text-down" : "text-gold-soft");
@@ -56,6 +56,38 @@ function MacroNote({ x }: { x: MacroExtra }) {
       <ul className="list-disc space-y-0.5 pl-5">
         <li>Fontes: {x.sources.length ? x.sources.join(", ") : "nenhuma respondeu agora"}. Cada série entra com defasagem de publicação (por exemplo, o M2 só vale 45 dias depois do mês), para não usar dado ainda não divulgado.</li>
         <li>É um retrato do dólar e dos EUA, não da liquidez global: somar todos os bancos centrais não tem fonte gratuita consolidada.</li>
+        {x.diag.map((t) => <li key={t} className="text-gold-soft">{t}</li>)}
+      </ul>
+    </div>
+  );
+}
+const agoQ = (t: number) => { const h = Math.max(0, Math.floor((Date.now() / 1000 - t) / 3600)); return h < 1 ? "agora" : h < 24 ? `há ${h} h` : `há ${Math.floor(h / 24)} d`; };
+function QuantumNote({ x }: { x: QuantumExtra }) {
+  const q = x.now;
+  return (
+    <div className="mt-4 text-xs text-muted">
+      <p className="mb-3">Termômetro de <b>preparação e atenção</b>, não previsão de quando um computador quântico poderia quebrar a criptografia: a página de referência não dá ano e informa que não há ataque conhecido. Biblioteca completa, com o monitor de propostas, a declaração conjunta de desenvolvedores e vídeos: <a href="https://bitcoin.com.br/pos-quantico" target="_blank" rel="noopener noreferrer" className="text-gold-soft underline">bitcoin.com.br/pos-quantico ↗</a>. Notícias na aba Cripto pós-quântica em Notícias.</p>
+      {q && (
+        <div className="grid gap-3 lg:grid-cols-2">
+          <div>
+            <h3 className="mb-1 text-sm font-semibold text-white">Ao vivo no GitHub (bitcoin/bips, assuntos quânticos)</h3>
+            {q.recentPrs.length ? <ul className="space-y-1.5">{q.recentPrs.map((p) => (
+              <li key={p.n}><a href={p.url} target="_blank" rel="noopener noreferrer nofollow" className="text-white hover:text-gold-soft hover:underline">#{p.n} {p.title}</a> <span className="text-muted">· {p.state === "merged" ? "mesclado" : p.state === "open" ? "aberto" : "fechado"} · {p.user} · {agoQ(p.at)}</span></li>
+            ))}</ul> : <p>indisponível agora.</p>}
+          </div>
+          <div>
+            <h3 className="mb-1 text-sm font-semibold text-white">Ao vivo no Delving Bitcoin (tópicos que mencionam quantum)</h3>
+            {q.recentTopics.length ? <ul className="space-y-1.5">{q.recentTopics.map((t) => (
+              <li key={t.id}><a href={t.url} target="_blank" rel="noopener noreferrer nofollow" className="text-white hover:text-gold-soft hover:underline">{t.title}</a> <span className="text-muted">· {t.posts} {t.posts === 1 ? "mensagem" : "mensagens"} · {agoQ(t.at)}</span></li>
+            ))}</ul> : <p>indisponível agora.</p>}
+          </div>
+        </div>
+      )}
+      <h3 className="mb-1 mt-3 text-sm font-semibold text-white">Fonte e limites</h3>
+      <ul className="list-disc space-y-0.5 pl-5">
+        <li>Fontes: {x.sources.length ? x.sources.join(", ") : "nenhuma respondeu agora"}, atualizadas a cada 15 minutos. Histórico próprio: {x.histDays} {x.histDays === 1 ? "dia guardado" : "dias guardados"} pelo app, então o gráfico deste pilar começa agora e só cresce com o tempo.</li>
+        <li>Limiares por julgamento, sem calibração e sem backtest. Atividade de desenvolvimento alta é lida como preparação (favorável); ritmo de manchetes muito acima da média é lido como pressão de medo (desfavorável). Peso pequeno ({Math.round(PILLAR_WEIGHTS.quantum * 100)}%) de propósito.</li>
+        <li>Dados fixos da página de referência: prazo de 31/01/2027 para os rascunhos, da declaração conjunta de 3/12/2026 assinada por 9 desenvolvedores.</li>
         {x.diag.map((t) => <li key={t} className="text-gold-soft">{t}</li>)}
       </ul>
     </div>
@@ -203,18 +235,18 @@ export default async function TendenciaPage() {
   const head = (
     <>
       <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-soft">NIZA INVEST RESEARCH</p>
-      <PageTitle title="Bitcoin Intelligence" subtitle="Seis diagnósticos do Bitcoin em uma só leitura: on-chain, análise técnica, ETFs, participantes, derivativos e liquidez/macro. Cada um mostra as variáveis avaliadas; no fim, a síntese." />
+      <PageTitle title="Bitcoin Intelligence" subtitle="Sete diagnósticos do Bitcoin em uma só leitura: on-chain, análise técnica, ETFs, rotação de capital, derivativos, liquidez/macro e pós-quântico. Cada um mostra as variáveis avaliadas; no fim, a síntese." />
     </>
   );
-  if (!isPro) return <>{head}<Locked feature="Bitcoin Intelligence" text="Síntese on-chain + análise técnica + ETFs + participantes + derivativos + macro, com gráficos e todas as variáveis avaliadas, no plano Premium." /></>;
+  if (!isPro) return <>{head}<Locked feature="Bitcoin Intelligence" text="Síntese on-chain + análise técnica + ETFs + rotação de capital + derivativos + macro + pós-quântico, com gráficos e todas as variáveis avaliadas, no plano Premium." /></>;
 
   const t = await loadTendencia();
   if (!t.data) return <>{head}<DataStatus result={t} source="Coin Metrics e Farside" /><p className="card p-4 text-sm text-muted">Sem dados suficientes agora. Nada é simulado: assim que as fontes responderem, a página volta sozinha.</p></>;
   const d = t.data, f = d.final;
-  const pills = [d.pillars.chain, d.pillars.ta, d.pillars.etf, d.pillars.flow, d.pillars.deriv, d.pillars.macro];
+  const pills = [d.pillars.chain, d.pillars.ta, d.pillars.etf, d.pillars.flow, d.pillars.deriv, d.pillars.macro, d.pillars.quantum];
   const first = d.pillars.etf.chart.dates;
   const resumo = buildResumo(d.pillars, f.score, d.flowExtra?.trava ?? false);
-  const liveScores = { chain: d.pillars.chain.score, ta: d.pillars.ta.score, etf: d.pillars.etf.score, flowStructural: d.pillars.flow.score, deriv: d.pillars.deriv.score, macro: d.pillars.macro.score };
+  const liveScores = { chain: d.pillars.chain.score, ta: d.pillars.ta.score, etf: d.pillars.etf.score, flowStructural: d.pillars.flow.score, deriv: d.pillars.deriv.score, macro: d.pillars.macro.score, quantum: d.pillars.quantum.score };
 
   return (
     <>
@@ -227,7 +259,7 @@ export default async function TendenciaPage() {
 
       {/* Conclusão final */}
       <section className="card mb-5 p-4">
-        <h2 className="mb-1 font-semibold">Conclusão: os seis juntos</h2>
+        <h2 className="mb-1 font-semibold">Conclusão: os sete juntos</h2>
         <div className="grid items-center gap-x-6 gap-y-3 sm:grid-cols-[280px_1fr]">
           <div className="mx-auto w-full max-w-[280px]"><LiveHeadline part="gauge" scores={liveScores} /></div>
           <div className="space-y-1.5 text-sm">
@@ -236,9 +268,9 @@ export default async function TendenciaPage() {
             {f.confidence !== null && <p className="text-xs text-muted">Confiança da síntese: {f.confidence}% (cobertura de dados ponderada pelos pesos).</p>}
           </div>
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
           {pills.map((p, i) => (
-            <a key={p.id} href={`#${p.id}`} className={`${i === pills.length - 1 && pills.length % 2 === 1 ? "col-span-2 sm:col-span-1" : ""} flex min-h-[132px] flex-col items-center justify-between rounded-lg border border-line border-t-2 bg-panel-2 px-2 py-3 text-center`} style={{ borderTopColor: PILLAR_COLOR[p.id] }}>
+            <a key={p.id} href={`#${p.id}`} className={`${i === pills.length - 1 && pills.length % 2 === 1 ? "col-span-2 sm:col-span-1" : ""} ${i === 4 && pills.length === 7 ? "sm:col-start-2 lg:col-start-auto" : ""} flex min-h-[132px] flex-col items-center justify-between rounded-lg border border-line border-t-2 bg-panel-2 px-2 py-3 text-center`} style={{ borderTopColor: PILLAR_COLOR[p.id] }}>
               <p className="flex h-8 items-center justify-center text-[11px] font-semibold uppercase leading-tight tracking-wide text-muted">{PILLAR_SHORT[p.id]}</p>
               <p className={`text-3xl font-semibold leading-none ${tone(p.score)}`}>{p.score === null ? "—" : nb(p.score)}</p>
               <div>
@@ -278,7 +310,7 @@ export default async function TendenciaPage() {
           <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[11px] text-muted">{resumo.caveats.map((t) => <li key={t}>{t}</li>)}</ul>
         </div>
         <div className="mt-4">
-          <h3 className="mb-1 text-sm font-semibold">Os seis pilares e a síntese desde o início do Bitcoin</h3>
+          <h3 className="mb-1 text-sm font-semibold">Os sete pilares e a síntese desde o início do Bitcoin</h3>
           <TrendChart dates={f.dates} price={f.price} defaultDays={0} smoothWin={7} thin corrWinner lines={[
             { id: "total", label: "Bitcoin Intelligence", color: "#f8fafc", values: f.series.total, width: 2.6 },
             { id: "chain", label: "On-chain", color: "#38bdf8", values: f.series.chain, width: 1.6 },
@@ -287,6 +319,7 @@ export default async function TendenciaPage() {
             { id: "flow", label: "Rotação de capital", color: "#f59e0b", values: f.series.flow },
             { id: "deriv", label: "Derivativos", color: "#ec4899", values: f.series.deriv },
             { id: "macro", label: "Macro", color: "#14b8a6", values: f.series.macro },
+            { id: "quantum", label: "Pós-quântico", color: "#a3e635", values: f.series.quantum },
           ]} />
           <p className="mt-2 text-[11px] text-muted">Histórico completo ({f.dates.length ? br(f.dates[0]) : "—"} em diante; antes de 2018 o gráfico mostra um ponto a cada 3 dias). Cada pilar começa quando seus dados começam (ETFs: {first.length ? br(first[0]) : "—"}, início dos fundos spot nos EUA); em cada data a síntese usa só os pilares que já têm dado, com os pesos redistribuídos, e só aparece quando eles somam pelo menos 50% do peso. Por isso o começo da linha branca depende de quando os pilares passam a existir. "Maior correlação com o preço" é o pilar cuja nota mais acompanha o preço do BTC (correlação de Pearson, nível) dentro do período escolhido; é descritivo e não prova causalidade. Faixas: 0–20 baixa forte · 20–40 baixa · 40–60 neutra · 60–80 alta · 80–100 alta forte.</p>
         </div>
@@ -309,11 +342,15 @@ export default async function TendenciaPage() {
         {d.macroExtra && <MacroNote x={d.macroExtra} />}
       </PillarSection>
 
+      <PillarSection id="quantum" noChart p={d.pillars.quantum} color="#a3e635" weight={PILLAR_WEIGHTS.quantum} unavailable="O GitHub e o Delving Bitcoin não responderam agora." intro="O quanto o Bitcoin está se preparando para a computação quântica: propostas de BIP resistentes a quântica (como o BIP-360) em andamento no GitHub, discussão técnica no Delving Bitcoin e a pressão das manchetes. Mede atividade, não risco real.">
+        {d.quantumExtra && <QuantumNote x={d.quantumExtra} />}
+      </PillarSection>
+
       <details className="card mb-5 p-4 text-xs text-muted">
         <summary className="cursor-pointer text-sm font-semibold text-white">Metodologia e limites</summary>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>Cada variável vira um sinal de −1 (baixa) a +1 (alta) por regra fixa e visível na tabela. A nota do pilar é a média ponderada dos sinais disponíveis, convertida para 0–100 (50 = neutro). Variável sem dado sai da conta e reduz a confiança; nunca vira zero.</li>
-          <li>Pesos da síntese: on-chain {PILLAR_WEIGHTS.chain * 100}%, análise técnica {PILLAR_WEIGHTS.ta * 100}%, ETFs {PILLAR_WEIGHTS.etf * 100}%, participantes e rotação de capital {PILLAR_WEIGHTS.flow * 100}%, derivativos {PILLAR_WEIGHTS.deriv * 100}%, liquidez e macro {PILLAR_WEIGHTS.macro * 100}%. São hipóteses iniciais, não calibradas.</li>
+          <li>Pesos da síntese: on-chain {PILLAR_WEIGHTS.chain * 100}%, análise técnica {PILLAR_WEIGHTS.ta * 100}%, ETFs {PILLAR_WEIGHTS.etf * 100}%, participantes e rotação de capital {PILLAR_WEIGHTS.flow * 100}%, derivativos {PILLAR_WEIGHTS.deriv * 100}%, liquidez e macro {PILLAR_WEIGHTS.macro * 100}%, pós-quântico {PILLAR_WEIGHTS.quantum * 100}%. São hipóteses iniciais, não calibradas.</li>
           <li>Os pilares medem coisas diferentes: valuation (on-chain) pode estar favorável enquanto a tendência (análise técnica) está de queda. Quando divergem, a nota final fica perto de 50 e o aviso de divergência aparece; leia cada pilar.</li>
           <li>Sem olhar o futuro: cada nota só usa dados conhecidos até a data; semanas e meses só entram depois de encerrados. Limiares e faixas não foram otimizados nem validados por backtest.</li>
           <li>Participantes: não há nomes de carteiras por endereço (base paga); o ao vivo só existe com a página aberta e usa o tamanho da ordem como indicador, não a identidade. Fontes gratuitas: o preço vem só com fechamento diário (sem máxima, mínima e volume). Dados de detentores de curto e longo prazo cobrem só os últimos 4 anos.</li>

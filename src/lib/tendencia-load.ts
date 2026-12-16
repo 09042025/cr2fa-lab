@@ -11,6 +11,9 @@ import { futuresEnabled, getLiquidations, getLiqPanel, type LiqPanel } from "./f
 import { getCot } from "./cftc";
 import { cmeHedge } from "./ecci-ext";
 import { getMacroSet, getPegStress, getKimchi, getHourly } from "./macro";
+import { getQuantumNow, saveQuantumDay, loadQuantumHist } from "./quantico";
+import { quantumPillar } from "./quantico-calc";
+import type { QuantumNow } from "./quantico-calc";
 import { macroPillar, sessionStats, type CorrRow, type LagRow, type SessionStats } from "./macro-calc";
 import { chainPillar, taPillar, etfPillar, consolidate, unavailablePillar, TENDENCIA_VERSION, type Pillar, type Consolidated, type PillarId } from "./tendencia";
 
@@ -19,6 +22,7 @@ export interface PillarOut extends Omit<Pillar, "history"> { chart: ChartData }
 export interface FlowExtra { cohorts: CohortRow[]; exchangeBtc: number | null; stableUsd: number | null; treasuries: TreasuryData | null; dominance: number | null; sources: string[]; missing: string[]; diag: string[]; sold: WhoSold | null; trava: boolean }
 export interface DerivExtra { liqPanel?: LiqPanel | null; liqOff?: boolean; now: DerivMetrics | null; sources: string[]; diag: string[]; histDays: number }
 export interface MacroExtra { corr: CorrRow[]; lag: LagRow[]; sessions: SessionStats | null; kimchi: { premium: number; krw: number; usd: number; fx: number } | null; sources: string[]; diag: string[] }
+export interface QuantumExtra { now: QuantumNow | null; sources: string[]; diag: string[]; histDays: number }
 export interface TendenciaOut {
   version: string; builtAt: number;
   pillars: Record<PillarId, PillarOut>;
@@ -26,6 +30,7 @@ export interface TendenciaOut {
   flowExtra: FlowExtra | null;
   derivExtra: DerivExtra | null;
   macroExtra: MacroExtra | null;
+  quantumExtra: QuantumExtra | null;
   sources: { chain: string | null; holders: string | null; etf: string | null };
 }
 
@@ -141,9 +146,30 @@ async function build(): Promise<TendenciaOut> {
     console.error("[tendencia] pilar 6 falhou", e instanceof Error ? e.message : e);
     macro = null; macroExtra = { corr: [], lag: [], sessions: null, kimchi: null, sources: [], diag: [`Erro ao montar o pilar: ${e instanceof Error ? e.message : "desconhecido"}`] };
   }
+  // 7º pilar: pós-quântico (GitHub, Delving Bitcoin e manchetes). Também isolado.
+  let quantum: Pillar | null = null, quantumExtra: QuantumExtra | null = null;
+  if (chain) try {
+    const q = await getQuantumNow();
+    const diag: string[] = [];
+    if (!q.data) diag.push(`Pós-quântico: GitHub e Delving Bitcoin sem resposta${q.error ? ` — ${q.error}` : ""}.`);
+    else {
+      try { saveQuantumDay(Math.floor(q.data.at / 86400000), q.data); } catch (e) { console.error("[quantum] não guardei o dia", e instanceof Error ? e.message : e); }
+      if (q.data.prsActive === null) diag.push("GitHub (bitcoin/bips): sem resposta agora; as variáveis de PRs ficam indisponíveis.");
+      else if (q.data.prWindowDays < 30) diag.push(`GitHub (bitcoin/bips): a API devolveu só os ${q.data.prWindowDays} dias mais recentes; a contagem de 30 dias pode estar subestimada.`);
+      if (q.data.topics30 === null) diag.push("Delving Bitcoin: sem resposta agora; as variáveis do fórum ficam indisponíveis.");
+      if (q.data.news7 === null) diag.push("Manchetes (Google Notícias): sem resposta agora.");
+      if (q.data.bip360 === null) diag.push("Status do BIP-360 não pôde ser lido agora.");
+    }
+    const hist = loadQuantumHist();
+    if (hist.size) quantum = quantumPillar({ start: b0.start, n: b0.n, dates: chain.history.dates, hist });
+    quantumExtra = { now: q.data, sources: q.data ? ["GitHub", "Delving Bitcoin", "Google Notícias"] : [], diag, histDays: hist.size };
+  } catch (e) {
+    console.error("[tendencia] pilar 7 falhou", e instanceof Error ? e.message : e);
+    quantum = null; quantumExtra = { now: null, sources: [], histDays: 0, diag: [`Erro ao montar o pilar: ${e instanceof Error ? e.message : "desconhecido"}`] };
+  }
   const etf = ecci.ready ? etfPillar(ecci.days, ecci.funds) : null;
   if (!chain && !etf) throw new Error("sem dados on-chain nem de ETFs");
-  const final = consolidate(chain, ta, etf, start, price, flow, deriv, macro);
+  const final = consolidate(chain, ta, etf, start, price, flow, deriv, macro, quantum);
   const noChain = (id: PillarId, t: string) => out(unavailablePillar(id, t, "Fonte de dados indisponível agora."), { dates: [], score: [], price: [] });
   const dailyFrom = "2018-01-01";
   const mk = (p: Pillar | null, id: PillarId, t: string): PillarOut => (p ? out(p, downsample(p, price, start, dailyFrom, 3)) : noChain(id, t));
@@ -153,18 +179,18 @@ async function build(): Promise<TendenciaOut> {
     const keep = final.dates.map((d, i) => d >= dailyFrom || i % 3 === 0 || i === final.dates.length - 1);
     const pick = <T,>(a: T[]) => a.filter((_, i) => keep[i]);
     final.dates = pick(final.dates); final.price = pick(final.price);
-    final.series = { chain: pick(final.series.chain), ta: pick(final.series.ta), etf: pick(final.series.etf), flow: pick(final.series.flow), deriv: pick(final.series.deriv), macro: pick(final.series.macro), total: pick(final.series.total) };
+    final.series = { chain: pick(final.series.chain), ta: pick(final.series.ta), etf: pick(final.series.etf), flow: pick(final.series.flow), deriv: pick(final.series.deriv), macro: pick(final.series.macro), quantum: pick(final.series.quantum), total: pick(final.series.total) };
   }
-  final.series = { chain: final.series.chain.map(r1), ta: final.series.ta.map(r1), etf: final.series.etf.map(r1), flow: final.series.flow.map(r1), deriv: final.series.deriv.map(r1), macro: final.series.macro.map(r1), total: final.series.total.map(r1) };
+  final.series = { chain: final.series.chain.map(r1), ta: final.series.ta.map(r1), etf: final.series.etf.map(r1), flow: final.series.flow.map(r1), deriv: final.series.deriv.map(r1), macro: final.series.macro.map(r1), quantum: final.series.quantum.map(r1), total: final.series.total.map(r1) };
   return {
     version: TENDENCIA_VERSION, builtAt: Math.floor(Date.now() / 1000),
-    pillars: { chain: mk(chain, "chain", "On-chain"), ta: mk(ta, "ta", "Análise técnica"), etf: etfOut, flow: mk(flow, "flow", "Rotação de capital"), deriv: mk(deriv, "deriv", "Derivativos: futuros e opções"), macro: mk(macro, "macro", "Liquidez, macro e estabilidade") },
-    final, flowExtra, derivExtra, macroExtra,
+    pillars: { chain: mk(chain, "chain", "On-chain"), ta: mk(ta, "ta", "Análise técnica"), etf: etfOut, flow: mk(flow, "flow", "Rotação de capital"), deriv: mk(deriv, "deriv", "Derivativos: futuros e opções"), macro: mk(macro, "macro", "Liquidez, macro e estabilidade"), quantum: mk(quantum, "quantum", "Pós-quântico: preparação e atenção") },
+    final, flowExtra, derivExtra, macroExtra, quantumExtra,
     sources: { chain: chainRaw.data ? "Coin Metrics" : null, holders: holders.sth.data && holders.lth.data ? "BGeometrics" : null, etf: ecci.ready ? "Farside Investors" : null },
   };
 }
 
 /** Cache de 30 minutos: o cálculo percorre todo o histórico on-chain e dos ETFs. */
 export function loadTendencia(): Promise<Cached<TendenciaOut>> {
-  return cached<TendenciaOut>("tendencia:v12", 30 * 60, build);
+  return cached<TendenciaOut>("tendencia:v13", 30 * 60, build);
 }
