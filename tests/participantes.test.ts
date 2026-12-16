@@ -72,3 +72,28 @@ test("faixas da BGeometrics: baleias somam 1k–10k e acima de 10k; varejo soma 
   assert.equal(get("whale"), 11); assert.equal(get("shark"), 4); assert.equal(get("mid"), 3); assert.equal(get("retail"), 3);
   assert.equal(buildCohortsFromBands({}).length, 0);
 });
+test("trava: saldo das corretoras variando >5% em 30 dias tira corretoras e baleias da nota", () => {
+  const n = 200, dates = Array.from({ length: n }, (_, i) => new Date(i * 86400000).toISOString().slice(0, 10));
+  const ramp = (a: number, b: number) => Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1));
+  const bg = { u1: ramp(1e6, 1e6), b1_10: ramp(2e6, 2e6), b10_100: ramp(3e6, 3e6), b100_1k: ramp(4e6, 4e6), b1k_10k: ramp(5e6, 5.3e6), o10k: ramp(3e6, 3e6) };
+  const exch = Array.from({ length: n }, (_, i) => (i < 170 ? 3e6 : 3e6 * (1 - 0.1 * ((i - 169) / 30))));
+  const r = flowPillar({ start: 0, n, dates, bands: {}, thresholds: [], supply: ramp(19e6, 19e6), exchange: exch, stable: new Map(dates.map((_, i) => [i, 1e11 * (1 + i / 1000)] as [number, number])), bgBands: bg });
+  assert.equal(r.trava, true);
+  const ex = r.pillar.vars.find((v) => v.id === "exch30");
+  assert.ok(ex && ex.signal === null && /ignorado/.test(ex.note ?? ""));
+  assert.equal(r.pillar.vars.find((v) => v.id === "whales30")?.signal, null);
+  const calm = flowPillar({ start: 0, n, dates, bands: {}, thresholds: [], supply: ramp(19e6, 19e6), exchange: ramp(3e6, 2.99e6), stable: new Map(dates.map((_, i) => [i, 1e11 * (1 + i / 1000)] as [number, number])), bgBands: bg });
+  assert.equal(calm.trava, false);
+  assert.ok(calm.pillar.vars.find((v) => v.id === "exch30")?.signal !== null);
+});
+test("quem vendeu: lista quem mais reduziu e avisa quando as corretoras parecem reclassificadas", async () => {
+  const { whoSold } = await import("../src/lib/participantes-calc");
+  const n = 120, dates = Array.from({ length: n }, (_, i) => new Date(i * 86400000).toISOString().slice(0, 10));
+  const price = Array.from({ length: n }, (_, i) => (i < 100 ? 100 : 100 - (i - 99) * 2));
+  const flat = (v: number, d: number) => Array.from({ length: n }, (_, i) => (i >= 100 ? v + d : v));
+  const out = whoSold({ dates, price, cohorts: [{ id: "shark", label: "Tubarões", range: "100 a 1.000 BTC", series: flat(4e6, -50000) }, { id: "whale", label: "Baleias", range: "≥ 1.000 BTC", series: flat(5e6, 30000) }], exchange: flat(3e6, -300000),
+    etf: { days: dates.slice(100).map((d) => ({ date: d, btcEq: -1000, byFund: [-50] })), funds: ["IBIT"], issuerOf: () => "BlackRock" } });
+  assert.ok(out && out.rows.length === 4);
+  assert.ok(out!.verdict.includes("Tubarões") || out!.verdict.includes("ETFs"));
+  assert.ok(out!.caveats[0].includes("reclassificadas"));
+});

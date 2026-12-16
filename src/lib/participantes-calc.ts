@@ -58,7 +58,7 @@ export interface FlowInput {
 }
 const pct = (x: number) => `${x > 0 ? "+" : ""}${nf(1)(x * 100)}%`;
 
-export function flowPillar(inp: FlowInput): { pillar: Pillar; cohorts: CohortRow[]; exchangeBtc: number | null; stableUsd: number | null } {
+export function flowPillar(inp: FlowInput): { pillar: Pillar; trava: boolean; cohortsRaw: Cohort[]; cohorts: CohortRow[]; exchangeBtc: number | null; stableUsd: number | null } {
   const { n } = inp;
   const cohorts = inp.bgBands && Object.keys(inp.bgBands).length ? buildCohortsFromBands(inp.bgBands) : buildCohorts(inp.bands, inp.thresholds, inp.supply);
   const by = (id: Cohort["id"]) => cohorts.find((c) => c.id === id)?.series ?? null;
@@ -66,19 +66,23 @@ export function flowPillar(inp: FlowInput): { pillar: Pillar; cohorts: CohortRow
   const G1 = "Quem compra e vende (faixas de saldo)", G2 = "Corretoras", G3 = "Rotação de capital";
   const chg = (s: Series | null, lag: number) => (s ? change(s, lag) : null);
   const whale = by("whale"), shark = by("shark"), mid = by("mid"), retail = by("retail");
-  const sigVar = (id: string, label: string, group: string, w: number, rule: string, base: Series | null, lag: number, scale: number, sign = 1) => {
+  // Trava: variação do saldo das corretoras acima de 5% em 30 dias não é movimento de mercado normal; costuma ser carteiras
+  // reclassificadas ou transferências internas (ex.: Binance, 06/12/2026). Nessas datas o sinal das corretoras e das baleias sai da conta.
+  const exch30 = chg(inp.exchange, 30);
+  const flagged = (i: number) => { const x = exch30?.[i]; return x !== null && x !== undefined && Math.abs(x) > 0.05; };
+  const sigVar = (id: string, label: string, group: string, w: number, rule: string, base: Series | null, lag: number, scale: number, sign = 1, guarded = false) => {
     const raw = chg(base, lag);
-    defs.push(raw ? vs(id, label, group, w, rule, raw, map1(raw, (x) => clamp((sign * x) / scale)), pct) : { id, label, group, weight: w, rule: "dado de origem indisponível agora", raw: null, sig: null, fmt: pct });
+    defs.push(raw ? vs(id, label, group, w, rule, raw, raw.map((x, i) => (x === null || !Number.isFinite(x) || (guarded && flagged(i)) ? null : clamp((sign * x) / scale))), pct) : { id, label, group, weight: w, rule: "dado de origem indisponível agora", raw: null, sig: null, fmt: pct });
   };
-  sigVar("whales30", "Baleias: variação do saldo em 30 dias", G1, 1, "+2% ou mais = +1 (acumulando); −2% ou menos = −1 (distribuindo)", whale, 30, 0.02);
-  sigVar("sharks30", "Tubarões: variação do saldo em 30 dias", G1, 1, "+3% ou mais = +1; −3% ou menos = −1", shark, 30, 0.03);
+  sigVar("whales30", "Baleias: variação do saldo em 30 dias", G1, 1, "+2% ou mais = +1 (acumulando); −2% ou menos = −1 (distribuindo)", whale, 30, 0.02, 1, true);
+  sigVar("sharks30", "Tubarões: variação do saldo em 30 dias", G1, 1, "+3% ou mais = +1; −3% ou menos = −1", shark, 30, 0.03, 1, false);
   sigVar("mid30", "Médios: variação do saldo em 30 dias", G1, 0.5, "+3% ou mais = +1; −3% ou menos = −1", mid, 30, 0.03);
   const rr = chg(retail, 30);
   defs.push({ id: "retail30", label: "Varejo: variação do saldo em 30 dias", group: G1, weight: 0, rule: "informativo (varejo comprando forte costuma ser fim de ciclo; não pontua)", raw: rr, sig: null, fmt: pct });
   const wr = whale && retail ? map2(chg(whale, 30) ?? [], rr ?? [], (a, b) => a - b) : null;
-  defs.push(wr && wr.some((x) => x !== null) ? vs("whale_vs_retail", "Baleias menos varejo (30 dias, pontos %)", G1, 0.5, "baleias comprando mais que o varejo = favorável; 3 p.p. de diferença = ±1", wr, map1(wr, (x) => clamp(x / 0.03)), pct) : { id: "whale_vs_retail", label: "Baleias menos varejo (30 dias, pontos %)", group: G1, weight: 0.5, rule: "dado de origem indisponível agora", raw: null, sig: null, fmt: pct });
-  sigVar("exch30", "Saldo nas corretoras: variação em 30 dias", G2, 1, "saída de moedas das corretoras (−3% ou menos) = +1; entrada (+3%) = −1", inp.exchange, 30, 0.03, -1);
-  sigVar("exch90", "Saldo nas corretoras: variação em 90 dias", G2, 0.5, "saída de 6% ou mais = +1; entrada de 6% = −1", inp.exchange, 90, 0.06, -1);
+  defs.push(wr && wr.some((x) => x !== null) ? vs("whale_vs_retail", "Baleias menos varejo (30 dias, pontos %)", G1, 0.5, "baleias comprando mais que o varejo = favorável; 3 p.p. de diferença = ±1", wr, wr.map((x, i) => (x === null || flagged(i) ? null : clamp(x / 0.03))), pct) : { id: "whale_vs_retail", label: "Baleias menos varejo (30 dias, pontos %)", group: G1, weight: 0.5, rule: "dado de origem indisponível agora", raw: null, sig: null, fmt: pct });
+  sigVar("exch30", "Saldo nas corretoras: variação em 30 dias", G2, 1, "saída de moedas das corretoras (−3% ou menos) = +1; entrada (+3%) = −1", inp.exchange, 30, 0.03, -1, true);
+  sigVar("exch90", "Saldo nas corretoras: variação em 90 dias", G2, 0.5, "saída de 6% ou mais = +1; entrada de 6% = −1", inp.exchange, 90, 0.06, -1, true);
   const stable = inp.stable ? alignSeries(inp.stable, inp.start, n) : null;
   sigVar("stable30", "Oferta de stablecoins: variação em 30 dias", G3, 1, "+4% ou mais = +1 (capital novo esperando para comprar); −4% = −1", stable, 30, 0.04);
   sigVar("stable90", "Oferta de stablecoins: variação em 90 dias", G3, 0.5, "+8% ou mais = +1; −8% = −1", stable, 90, 0.08);
@@ -88,7 +92,56 @@ export function flowPillar(inp: FlowInput): { pillar: Pillar; cohorts: CohortRow
     { label: "Fluxo líquido diário entrando/saindo das corretoras", why: "métrica de fluxo não está no plano gratuito da Coin Metrics; usamos a variação do saldo total nas corretoras" },
     { label: "Tesourarias corporativas na nota", why: "a lista é mostrada, mas não pontua: a fonte pública não traz histórico diário" },
   ];
-  const pillar = pillarFrom("flow", "Participantes e rotação de capital", defs, inp.dates, notEv, 0.3);
+  const pillarBase = pillarFrom("flow", "Participantes e rotação de capital", defs, inp.dates, notEv, 0.3);
+  const lastI = pillarBase.lastDate ? inp.dates.indexOf(pillarBase.lastDate) : -1;
+  const trava = lastI >= 0 && flagged(lastI);
+  const pillar: Pillar = trava ? { ...pillarBase, vars: pillarBase.vars.map((r) => (["whales30", "whale_vs_retail", "exch30", "exch90"].includes(r.id) ? { ...r, note: "ignorado agora: o saldo das corretoras variou mais de 5% em 30 dias, o que sugere carteiras reclassificadas ou transferências internas, não compra ou venda" } : r)) } : pillarBase;
   const lastOf = (s: Series | null) => { if (!s) return null; const i = lastIdx(s); return i >= 0 ? s[i] : null; };
-  return { pillar, cohorts: cohortTable(cohorts, inp.supply), exchangeBtc: lastOf(inp.exchange), stableUsd: lastOf(stable) };
+  return { pillar, trava, cohortsRaw: cohorts, cohorts: cohortTable(cohorts, inp.supply), exchangeBtc: lastOf(inp.exchange), stableUsd: lastOf(stable) };
+}
+
+/* ---------- Quem vendeu na queda? ---------- */
+export interface WhoRow { id: string; label: string; btc: number | null; detail: string; identified: boolean }
+export interface WhoSold { from: string; to: string; priceFrom: number | null; priceTo: number | null; dropPct: number | null; rows: WhoRow[]; verdict: string; caveats: string[] }
+
+const valAt = (s: Series | null, i: number): number | null => { if (!s) return null; for (let k = i; k >= Math.max(0, i - 3); k--) if (s[k] !== null && s[k] !== undefined) return s[k] as number; return null; };
+const nbr = (v: number) => Math.round(v).toLocaleString("pt-BR");
+
+/** Estimativa por grupos (não por nomes): quanto cada grupo reduziu ou aumentou entre o topo recente e hoje. */
+export function whoSold(inp: { dates: string[]; price: Series; cohorts: Cohort[]; exchange: Series | null; etf: { days: { date: string; btcEq: number | null; byFund: (number | null)[] }[]; funds: string[]; issuerOf: (t: string) => string } | null }): WhoSold | null {
+  const { dates, price } = inp;
+  let last = price.length - 1; while (last >= 0 && (price[last] === null || price[last] === undefined)) last--;
+  if (last < 40) return null;
+  let peak = Math.max(0, last - 90);
+  for (let i = peak; i <= last; i++) if ((price[i] as number) > (price[peak] as number)) peak = i;
+  const pFrom = (price[peak] as number) ?? null, pTo = price[last] as number;
+  const drop = pFrom ? pTo / pFrom - 1 : null;
+  const from = drop !== null && drop <= -0.05 && last - peak >= 3 ? peak : last - 30;
+  const priceFrom = price[from] ?? null;
+  const dropPct = priceFrom ? pTo / priceFrom - 1 : null;
+  const rows: WhoRow[] = [];
+  if (inp.etf) {
+    const win = inp.etf.days.filter((d) => d.date >= dates[from]);
+    const btc = win.reduce((s, d) => s + (d.btcEq ?? 0), 0);
+    const by = new Map<string, number>();
+    inp.etf.funds.forEach((t, k) => { const v = win.reduce((s, d) => s + (d.byFund[k] ?? 0), 0); by.set(inp.etf!.issuerOf(t), (by.get(inp.etf!.issuerOf(t)) ?? 0) + v); });
+    const top = [...by.entries()].sort((a, b) => a[1] - b[1]).filter((e) => e[1] < 0).slice(0, 3).map(([n, v]) => `${n} −US$ ${nbr(Math.abs(v))} mi`).join(" · ");
+    rows.push({ id: "etf", label: "ETFs (emissores identificados)", btc, detail: top ? `fluxo dos pregões do período, em BTC equivalente. Maiores saídas: ${top}` : "fluxo dos pregões do período, em BTC equivalente", identified: true });
+  }
+  for (const c of inp.cohorts) {
+    const a = valAt(c.series, from), b = valAt(c.series, last);
+    rows.push({ id: c.id, label: `${c.label} (${c.range})`, btc: a !== null && b !== null ? b - a : null, detail: "variação do saldo da faixa (endereços, não identidade)", identified: false });
+  }
+  const ea = valAt(inp.exchange, from), eb = valAt(inp.exchange, last);
+  const exDelta = ea !== null && eb !== null ? eb - ea : null;
+  const exPct = ea && exDelta !== null ? exDelta / ea : null;
+  rows.push({ id: "exch", label: "Saldo nas corretoras", btc: exDelta, detail: "positivo = entrou nas corretoras (pressão de venda); negativo = saiu", identified: false });
+  const caveats: string[] = ["É uma estimativa por grupos de tamanho: nenhum dado gratuito identifica quem vendeu, e quem vende no prejuízo ou no lucro só aparece com dados de custo por carteira (pago).", "Cada BTC vendido tem um comprador do outro lado: uma faixa reduzir não significa que o mercado vendeu mais do que comprou."];
+  const suspect = exPct !== null && Math.abs(exPct) > 0.05;
+  if (suspect) caveats.unshift("O saldo das corretoras mudou mais de 5% no período, o que sugere carteiras reclassificadas ou transferências internas (ex.: Binance em 06/12/2026). As linhas de corretoras e de baleias provavelmente não refletem compra ou venda.");
+  const reducers = rows.filter((r) => r.id !== "exch" && r.btc !== null && r.btc < 0 && !(suspect && r.id === "whale")).sort((a, b) => (a.btc as number) - (b.btc as number));
+  const verdict = reducers.length
+    ? `De ${dates[from].split("-").reverse().join("/")} a ${dates[last].split("-").reverse().join("/")} (preço ${dropPct === null ? "—" : `${(dropPct * 100).toFixed(1).replace(".", ",")}%`}), quem mais reduziu posição entre os grupos medidos: ${reducers.slice(0, 2).map((r) => `${r.label.split(" (")[0]} (${nbr(r.btc as number)} BTC)`).join(" e ")}.`
+    : "Nenhum grupo medido reduziu posição no período.";
+  return { from: dates[from], to: dates[last], priceFrom, priceTo: pTo, dropPct, rows, verdict, caveats };
 }

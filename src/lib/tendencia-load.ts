@@ -2,13 +2,14 @@ import { cached, type Cached } from "./market";
 import { getBtcOnchain, getHolderPrices } from "./onchain";
 import { alignSeries, buildBase, type Series } from "./onchain-calc";
 import { loadEcci } from "./ecci";
+import { issuerOf } from "./ecci-calc";
 import { getBgBands, getCmFlow, getStable, getTreasuries, getDominance, type TreasuryData } from "./participantes";
-import { flowPillar, type CohortRow } from "./participantes-calc";
+import { flowPillar, whoSold, type CohortRow, type WhoSold } from "./participantes-calc";
 import { chainPillar, taPillar, etfPillar, consolidate, unavailablePillar, TENDENCIA_VERSION, type Pillar, type Consolidated, type PillarId } from "./tendencia";
 
 export interface ChartData { dates: string[]; score: (number | null)[]; price: (number | null)[] }
 export interface PillarOut extends Omit<Pillar, "history"> { chart: ChartData }
-export interface FlowExtra { cohorts: CohortRow[]; exchangeBtc: number | null; stableUsd: number | null; treasuries: TreasuryData | null; dominance: number | null; sources: string[]; missing: string[]; diag: string[] }
+export interface FlowExtra { cohorts: CohortRow[]; exchangeBtc: number | null; stableUsd: number | null; treasuries: TreasuryData | null; dominance: number | null; sources: string[]; missing: string[]; diag: string[]; sold: WhoSold | null; trava: boolean }
 export interface TendenciaOut {
   version: string; builtAt: number;
   pillars: Record<PillarId, PillarOut>;
@@ -74,11 +75,13 @@ async function build(): Promise<TendenciaOut> {
     if (bg.error) diag.push(`BGeometrics (faixas de saldo): ${bg.have} de 6 faixas carregadas — ${bg.error}. O plano gratuito limita a 10 pedidos por hora; as faixas que faltam são buscadas automaticamente na próxima hora.`);
     if (!stable.data) diag.push(`DefiLlama (stablecoins): sem resposta${stable.error ? ` — ${stable.error}` : ""}.`);
     if (!treas.data) diag.push(`CoinGecko (tesourarias): sem resposta${treas.error ? ` — ${treas.error}` : ""}.`);
-    flowExtra = { diag, cohorts: res.cohorts, exchangeBtc: res.exchangeBtc, stableUsd: res.stableUsd, treasuries: treas.data, dominance: dom.data?.btc ?? null, sources: srcs, missing: cm.data?.missing ?? [] };
+    let sold: WhoSold | null = null;
+    try { sold = whoSold({ dates, price, cohorts: res.cohortsRaw, exchange: cm.data?.exchange ? toSeries(cm.data.exchange) : null, etf: ecci.ready ? { days: ecci.days, funds: ecci.funds, issuerOf } : null }); } catch { sold = null; }
+    flowExtra = { sold, trava: res.trava, diag, cohorts: res.cohorts, exchangeBtc: res.exchangeBtc, stableUsd: res.stableUsd, treasuries: treas.data, dominance: dom.data?.btc ?? null, sources: srcs, missing: cm.data?.missing ?? [] };
   } catch (e) {
     // o 4º pilar nunca derruba a página: sem ele, a síntese usa os outros pilares
     console.error("[tendencia] pilar 4 falhou", e instanceof Error ? e.message : e);
-    flow = null; flowExtra = { cohorts: [], exchangeBtc: null, stableUsd: null, treasuries: null, dominance: null, sources: [], missing: [], diag: [`Erro ao montar o pilar: ${e instanceof Error ? e.message : "desconhecido"}`] };
+    flow = null; flowExtra = { cohorts: [], exchangeBtc: null, stableUsd: null, treasuries: null, dominance: null, sources: [], missing: [], sold: null, trava: false, diag: [`Erro ao montar o pilar: ${e instanceof Error ? e.message : "desconhecido"}`] };
   }
   const etf = ecci.ready ? etfPillar(ecci.days, ecci.funds) : null;
   if (!chain && !etf) throw new Error("sem dados on-chain nem de ETFs");
@@ -98,5 +101,5 @@ async function build(): Promise<TendenciaOut> {
 
 /** Cache de 30 minutos: o cálculo percorre todo o histórico on-chain e dos ETFs. */
 export function loadTendencia(): Promise<Cached<TendenciaOut>> {
-  return cached<TendenciaOut>("tendencia:v6", 30 * 60, build);
+  return cached<TendenciaOut>("tendencia:v7", 30 * 60, build);
 }

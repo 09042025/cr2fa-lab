@@ -45,7 +45,7 @@ function PillarSection({ id, p, intro, color, weight, children, noChart }: { id:
           <DataGrid mCols={3} template="minmax(0,2.2fr) minmax(0,0.9fr) minmax(0,0.9fr) minmax(0,0.5fr) minmax(0,2.4fr)"
             cols={[{ label: "Variável" }, { label: "Valor atual" }, { label: "Sinal (−1 a +1)" }, { label: "Peso" }, { label: "Regra", wide: true }]}
             rows={groups.flatMap((g): GridRow[] => [{ key: `h-${g}`, heading: g }, ...p.vars.filter((v) => v.group === g).map((v): GridRow => ({
-              key: v.id, cells: [v.label, v.value ?? "indisponível", v.weight === 0 ? "não pontua" : sigText(v.signal), v.weight === 0 ? "—" : nb(v.weight, 2), v.rule], tone: ["", "", sigTone(v.signal)],
+              key: v.id, cells: [v.label, v.value ?? "indisponível", v.weight === 0 ? "não pontua" : sigText(v.signal), v.weight === 0 ? "—" : nb(v.weight, 2), v.note ? `${v.rule} — ${v.note}` : v.rule], tone: ["", "", sigTone(v.signal)],
             }))])} />
           {p.notEvaluated.length > 0 && (
             <>
@@ -72,6 +72,16 @@ function WhoIsWho({ x }: { x: FlowExtra }) {
           <p className="font-semibold text-gold-soft">Fontes que não responderam (diagnóstico)</p>
           <ul className="list-disc pl-5">{x.diag.map((t) => <li key={t}>{t}</li>)}</ul>
         </div>
+      )}
+      {x.sold && (
+        <>
+          <h3 className="mb-1 mt-4 text-sm font-semibold">Quem vendeu na queda?</h3>
+          <p className="mb-2 text-xs text-white">{x.sold.verdict}</p>
+          <DataGrid mCols={2} template="minmax(0,2.4fr) minmax(0,1.2fr) minmax(0,3fr)"
+            cols={[{ label: "Grupo" }, { label: "Variação (BTC)" }, { label: "Como foi medido", wide: true }]}
+            rows={x.sold.rows.map((r): GridRow => ({ key: r.id, cells: [r.label, r.btc === null ? "indisponível" : `${r.btc > 0 ? "+" : "−"}${nb(Math.abs(r.btc))}`, `${r.identified ? "identificado por emissor. " : ""}${r.detail}`], tone: ["", r.btc === null ? "text-muted" : r.btc > 0 ? "text-up" : "text-down"] }))} />
+          <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[11px] text-muted">{x.sold.caveats.map((c) => <li key={c}>{c}</li>)}</ul>
+        </>
       )}
       <h3 className="mb-1 mt-4 text-sm font-semibold">Quem tem os bitcoins (por faixa de saldo)</h3>
       {x.cohorts.length === 0 ? <p className="text-xs text-muted">Faixas de saldo indisponíveis agora (a fonte não respondeu ou não oferece a métrica no plano gratuito).</p> : (
