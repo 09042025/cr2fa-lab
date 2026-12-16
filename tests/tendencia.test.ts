@@ -96,3 +96,18 @@ test("variáveis trazem o valor de 7 e 30 dias antes (pela data) para comparar",
   const short = pf("chain", "t", [mkv("x", "X", "G", 1, "r", raw.slice(0, 5), () => 0.5, (n) => `v${n}`)], dates.slice(0, 5), []);
   assert.equal(short.vars[0].prev30, null);
 });
+
+test("consolidação cobre todo o histórico on-chain; ETF só entra quando existe e a síntese exige 50% do peso", () => {
+  const days = mkDays(400, 1), etf = etfPillar(days, ["IBIT", "FBTC"]);
+  const st = Math.floor(Date.parse("2010-01-01T00:00:00Z") / 86400000);
+  const n = Math.floor(Date.parse(days[days.length - 1].date + "T00:00:00Z") / 86400000) - st + 1;
+  const dates = Array.from({ length: n }, (_, i) => new Date((st + i) * 86400000).toISOString().slice(0, 10));
+  const mk = (id: "chain" | "ta" | "flow", v: number, w: number) => ({ ...unavailablePillar(id, id, ""), available: true, score: v, confidence: 100, band: bandOf(v), history: { dates, score: dates.map(() => v) }, w });
+  const c = consolidate(mk("chain", 80, 0), mk("ta", 60, 0), etf, st, null, mk("flow", 40, 0));
+  assert.equal(c.dates[0], "2010-01-01"); assert.equal(c.dates.length, n);
+  assert.equal(c.series.etf[0], null);                       // antes dos ETFs
+  assert.ok(Math.abs((c.series.total[0] as number) - (0.2 * 80 + 0.15 * 60 + 0.2 * 40) / 0.55) < 1e-9); // 55% do peso, ETF fora
+  assert.ok(c.series.etf[n - 1] !== null);                   // depois, o ETF entra
+  const so2 = consolidate(mk("chain", 80, 0), mk("ta", 60, 0), null, st, null);
+  assert.equal(so2.series.total[0], null);                   // só 35% do peso: sem síntese
+});

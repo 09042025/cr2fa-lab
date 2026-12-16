@@ -282,9 +282,19 @@ export interface Consolidated {
 }
 const side = (s: number | null) => (s === null ? 0 : s >= 55 ? 1 : s <= 45 ? -1 : 0);
 
-/** Junta os três pilares nas datas dos pregões dos ETFs; chain e ta usam o último valor conhecido até cada data. */
+/** Junta os pilares dia a dia desde o início dos dados on-chain; pilar sem dado na data fica de fora e os pesos são redistribuídos. */
 export function consolidate(chain: Pillar | null, ta: Pillar | null, etf: Pillar | null, start: number, priceDaily: Series | null, flow: Pillar | null = null, deriv: Pillar | null = null, macro: Pillar | null = null): Consolidated {
-  const dates = etf?.history.dates ?? [];
+  // série diária desde o primeiro dia com dados on-chain (início do Bitcoin); sem on-chain, cai para o período dos ETFs
+  const dates = chain?.history.dates?.length ? chain.history.dates : etf?.history.dates ?? [];
+  // ETFs só existem desde 2024: antes disso o peso é redistribuído entre os pilares com dado. Fim de semana/feriado usa o último pregão (até 5 dias).
+  const etfBy = new Map<string, number | null>();
+  if (etf?.available) etf.history.dates.forEach((d, i) => etfBy.set(d, etf.history.score[i]));
+  const etfAt = (date: string): number | null => {
+    if (!etfBy.size) return null;
+    const t = Date.parse(`${date}T00:00:00Z`);
+    for (let k = 0; k < 6; k++) { const v = etfBy.get(new Date(t - k * 86400000).toISOString().slice(0, 10)); if (v !== undefined) return v; }
+    return null;
+  };
   const asOf = (p: Pillar | null, date: string): number | null => {
     if (!p || !p.available) return null;
     const idx = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86400000) - start;
@@ -292,7 +302,7 @@ export function consolidate(chain: Pillar | null, ta: Pillar | null, etf: Pillar
   };
   const chainS: Series = [], taS: Series = [], etfS: Series = [], flowS: Series = [], derivS: Series = [], macroS: Series = [], total: Series = [], price: Series = [];
   dates.forEach((d, i) => {
-    const c = asOf(chain, d), t = asOf(ta, d), e = etf?.available ? etf.history.score[i] : null, fl = asOf(flow, d), dv = asOf(deriv, d), mc = asOf(macro, d);
+    const c = asOf(chain, d), t = asOf(ta, d), e = etfAt(d), fl = asOf(flow, d), dv = asOf(deriv, d), mc = asOf(macro, d);
     chainS.push(c); taS.push(t); etfS.push(e); flowS.push(fl); derivS.push(dv); macroS.push(mc);
     let w = 0, s = 0;
     for (const [x, wt] of [[c, PILLAR_WEIGHTS.chain], [t, PILLAR_WEIGHTS.ta], [e, PILLAR_WEIGHTS.etf], [fl, PILLAR_WEIGHTS.flow], [dv, PILLAR_WEIGHTS.deriv], [mc, PILLAR_WEIGHTS.macro]] as [number | null, number][]) if (x !== null) { w += wt; s += wt * x; }
