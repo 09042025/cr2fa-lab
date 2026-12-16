@@ -126,3 +126,23 @@ test("computeMetrics junta tudo e tolera partes faltando", () => {
   const bare = computeMetrics({ futures: [], options: [], spot: null, book: null, nowMs: NOW });
   assert.equal(bare.oiUsd, null); assert.equal(bare.pcr, null); assert.equal(bare.basisAnn, null);
 });
+
+import { oiSeries, buildLiqPanel } from "../src/lib/futures";
+test("painel de liquidações: soma por período e divide o interesse em aberto por proporção de contas", () => {
+  const day = 86400, t0 = 1_700_000_000 - (1_700_000_000 % day);
+  const daily = Array.from({ length: 400 }, (_, i) => ({ t: t0 + i * day, longUsd: 10, shortUsd: 5 }));
+  const hourly = Array.from({ length: 48 }, (_, i) => ({ t: t0 + i * 3600, longUsd: 1, shortUsd: 2 }));
+  const oiH = [{ symbol: "A", history: daily.map((d) => ({ t: d.t, c: 100 })) }, { symbol: "B", history: daily.map((d) => ({ t: d.t, c: 100 })) }];
+  const lsH = [{ symbol: "A", history: daily.map((d) => ({ t: d.t, l: 60, s: 40 })) }];
+  const oi = oiSeries(oiH, lsH);
+  const last = oi[oi.length - 1];
+  assert.equal(last.total, 200); assert.ok(Math.abs((last.long as number) - 120) < 1e-9); assert.ok(Math.abs(last.coverage - 0.5) < 1e-9);
+  const p = buildLiqPanel(hourly, daily, oi);
+  const g = (k: string) => p.periods.find((x) => x.key === k)!;
+  assert.equal(g("24h").liqLong, 24); assert.equal(g("24h").liqShort, 48);
+  assert.equal(g("7d").liqLong, 70); assert.equal(g("30d").liqShort, 150); assert.equal(g("1y").liqLong, 3650);
+  assert.equal(g("7d").oiStart?.total, 200);
+  // sem proporção de contas: não inventa a divisão
+  const semLs = oiSeries(oiH, []); assert.equal(semLs[semLs.length - 1].long, null);
+  assert.equal(buildLiqPanel([], [], []).periods[0].liqLong, null);
+});

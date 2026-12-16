@@ -7,7 +7,7 @@ import { getBgBands, getCmFlow, getStable, getTreasuries, getDominance, type Tre
 import { flowPillar, whoSold, type CohortRow, type WhoSold } from "./participantes-calc";
 import { getDerivNow, getFundingDaily, getDvolDaily, saveDerivDay, loadDerivHist } from "./derivativos";
 import { derivPillar, type DerivMetrics } from "./derivativos-calc";
-import { futuresEnabled, getLiquidations } from "./futures";
+import { futuresEnabled, getLiquidations, getLiqPanel, type LiqPanel } from "./futures";
 import { getCot } from "./cftc";
 import { cmeHedge } from "./ecci-ext";
 import { getMacroSet, getPegStress, getKimchi } from "./macro";
@@ -17,7 +17,7 @@ import { chainPillar, taPillar, etfPillar, consolidate, unavailablePillar, TENDE
 export interface ChartData { dates: string[]; score: (number | null)[]; price: (number | null)[] }
 export interface PillarOut extends Omit<Pillar, "history"> { chart: ChartData }
 export interface FlowExtra { cohorts: CohortRow[]; exchangeBtc: number | null; stableUsd: number | null; treasuries: TreasuryData | null; dominance: number | null; sources: string[]; missing: string[]; diag: string[]; sold: WhoSold | null; trava: boolean }
-export interface DerivExtra { now: DerivMetrics | null; sources: string[]; diag: string[]; histDays: number }
+export interface DerivExtra { liqPanel?: LiqPanel | null; liqOff?: boolean; now: DerivMetrics | null; sources: string[]; diag: string[]; histDays: number }
 export interface MacroExtra { corr: CorrRow[]; kimchi: { premium: number; krw: number; usd: number; fx: number } | null; sources: string[]; diag: string[] }
 export interface TendenciaOut {
   version: string; builtAt: number;
@@ -111,7 +111,9 @@ async function build(): Promise<TendenciaOut> {
     if (nowR.data || hist.size) {
       deriv = derivPillar({ start: b0.start, n: b0.n, dates: chain.history.dates, hist, fundingDaily: fundR.data ?? [], dvolDaily: dvolR.data ?? [], price, liq, cme });
     }
-    derivExtra = { now: nowR.data, sources: nowR.data || dvolR.data ? ["Deribit", ...(liq ? ["Coinalyze"] : []), ...(cme ? ["CFTC"] : [])] : [], diag, histDays: hist.size };
+    let liqPanel: LiqPanel | null = null;
+    if (futuresEnabled()) try { liqPanel = (await getLiqPanel("BTC")).data; if (!liqPanel) diag.push("Coinalyze (liquidações e posições abertas): sem resposta."); } catch { /* informativo */ }
+    derivExtra = { liqPanel, liqOff: !futuresEnabled(), now: nowR.data, sources: nowR.data || dvolR.data ? ["Deribit", ...(liq ? ["Coinalyze"] : []), ...(cme ? ["CFTC"] : [])] : [], diag, histDays: hist.size };
   } catch (e) {
     console.error("[tendencia] pilar 5 falhou", e instanceof Error ? e.message : e);
     deriv = null; derivExtra = { now: null, sources: [], histDays: 0, diag: [`Erro ao montar o pilar: ${e instanceof Error ? e.message : "desconhecido"}`] };
