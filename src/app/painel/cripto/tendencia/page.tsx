@@ -19,6 +19,8 @@ const tone = (s: number | null) => (s === null ? "text-muted" : s >= 60 ? "text-
 const sigText = (s: number | null) => (s === null ? "indisponível" : `${s > 0 ? "+" : ""}${nb(s, 2)}`);
 const sigTone = (s: number | null) => (s === null ? "text-muted" : s > 0.15 ? "text-up" : s < -0.15 ? "text-down" : "text-muted");
 
+const soldTone = (r: { id: string; btc: number | null }) => r.btc === null ? "text-muted" : (r.id === "exch" ? r.btc < 0 : r.btc > 0) ? "text-up" : "text-down";
+
 function PillarSection({ id, p, intro, color, weight, children, noChart }: { id: string; p: PillarOut; intro: string; color: string; weight: number; children?: React.ReactNode; noChart?: boolean }) {
   const groups = [...new Set(p.vars.map((v) => v.group))];
   return (
@@ -81,14 +83,14 @@ function WhoIsWho({ x }: { x: FlowExtra }) {
           <p className="mb-2 text-xs text-white">{x.sold.verdict}</p>
           <DataGrid mCols={2} template="minmax(0,2.2fr) minmax(0,1.1fr) minmax(0,1.2fr) minmax(0,3fr)"
             cols={[{ label: "Grupo" }, { label: "Variação (BTC)" }, { label: "Valor (US$)" }, { label: "Como foi medido", wide: true }]}
-            rows={x.sold.rows.map((r): GridRow => ({ key: r.id, cells: [<a href={r.source.url} target="_blank" rel="noopener noreferrer" className="text-gold-soft underline decoration-dotted underline-offset-2" title={`Abrir a fonte: ${r.source.name}`}>{r.label} ↗</a>, r.btc === null ? "indisponível" : `${r.btc > 0 ? "+" : "−"}${nb(Math.abs(r.btc))}`, r.usdMi === null ? "indisponível" : usdMi(r.usdMi, true), `${r.identified ? "identificado por emissor. " : ""}${r.detail}`], tone: ["", r.btc === null ? "text-muted" : r.btc > 0 ? "text-up" : "text-down", r.btc === null ? "text-muted" : r.btc > 0 ? "text-up" : "text-down"] }))} />
+            rows={x.sold.rows.map((r): GridRow => ({ key: r.id, cells: [<a href={r.source.url} target="_blank" rel="noopener noreferrer" className="text-gold-soft underline decoration-dotted underline-offset-2" title={`Abrir a fonte: ${r.source.name}`}>{r.label} ↗</a>, r.btc === null ? "indisponível" : `${r.btc > 0 ? "+" : "−"}${nb(Math.abs(r.btc))}`, r.usdMi === null ? "indisponível" : usdMi(r.usdMi, true), `${r.identified ? "identificado por emissor. " : ""}${r.detail}`], tone: ["", soldTone(r), soldTone(r)] }))} />
           <h4 className="mb-1 mt-3 text-xs font-semibold">Nome do grupo = link para a fonte · toque abaixo para ver quem são e como medimos</h4>
           <div className="space-y-1.5">
             {x.sold.rows.map((r) => (
               <details key={r.id} className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-xs">
                 <summary className="cursor-pointer">
                   <span className="block font-medium text-white">{r.label}</span>
-                  <span className={`mt-1 grid grid-cols-2 gap-x-3 ${r.btc === null ? "text-muted" : r.btc > 0 ? "text-up" : "text-down"}`}>
+                  <span className={`mt-1 grid grid-cols-2 gap-x-3 ${soldTone(r)}`}>
                     <span className="text-left">{r.btc === null ? "indisponível" : `${r.btc > 0 ? "+" : "−"}${nb(Math.abs(r.btc))} BTC`}</span>
                     <span className="text-right">{r.usdMi !== null ? usdMi(r.usdMi, true) : "—"}</span>
                   </span>
