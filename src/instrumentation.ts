@@ -20,6 +20,12 @@ export async function register() {
       console.error("[atenção] Falha ao iniciar os alertas de atenção:", e);
     }
     try {
+      const { startDigestJob } = await import("./lib/digest");
+      startDigestJob();
+    } catch (e) {
+      console.error("[resumo] Falha ao iniciar o resumo diário e os alertas:", e);
+    }
+    try {
       const { startAgendaMailJob } = await import("./lib/agenda");
       startAgendaMailJob();
     } catch (e) {
