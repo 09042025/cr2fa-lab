@@ -1,5 +1,6 @@
 import type { Series } from "./onchain-calc";
 import { alignSeries } from "./onchain-calc";
+import { usdMi } from "./fmt-usd";
 import { change, clamp, map1, map2, nf, pillarFrom, vs, type Pillar, type VarDef } from "./tendencia";
 
 /** Cálculo (puro, testável) do 4º pilar: quem está comprando/vendendo por faixa de saldo, corretoras e rotação para/de stablecoins. */
@@ -101,14 +102,14 @@ export function flowPillar(inp: FlowInput): { pillar: Pillar; trava: boolean; co
 }
 
 /* ---------- Quem vendeu na queda? ---------- */
-export interface WhoRow { id: string; label: string; btc: number | null; detail: string; identified: boolean }
-export interface WhoSold { from: string; to: string; priceFrom: number | null; priceTo: number | null; dropPct: number | null; rows: WhoRow[]; verdict: string; caveats: string[] }
+export interface WhoRow { id: string; label: string; btc: number | null; usdMi: number | null; detail: string; identified: boolean }
+export interface WhoSold { from: string; to: string; priceFrom: number | null; priceTo: number | null; dropPct: number | null; rows: WhoRow[]; verdict: string; caveats: string[]; avgPrice: number | null }
 
 const valAt = (s: Series | null, i: number): number | null => { if (!s) return null; for (let k = i; k >= Math.max(0, i - 3); k--) if (s[k] !== null && s[k] !== undefined) return s[k] as number; return null; };
 const nbr = (v: number) => Math.round(v).toLocaleString("pt-BR");
 
 /** Estimativa por grupos (não por nomes): quanto cada grupo reduziu ou aumentou entre o topo recente e hoje. */
-export function whoSold(inp: { dates: string[]; price: Series; cohorts: Cohort[]; exchange: Series | null; etf: { days: { date: string; btcEq: number | null; byFund: (number | null)[] }[]; funds: string[]; issuerOf: (t: string) => string } | null }): WhoSold | null {
+export function whoSold(inp: { dates: string[]; price: Series; cohorts: Cohort[]; exchange: Series | null; etf: { days: { date: string; net?: number; btcEq: number | null; byFund: (number | null)[] }[]; funds: string[]; issuerOf: (t: string) => string } | null }): WhoSold | null {
   const { dates, price } = inp;
   let last = price.length - 1; while (last >= 0 && (price[last] === null || price[last] === undefined)) last--;
   if (last < 40) return null;
@@ -118,30 +119,34 @@ export function whoSold(inp: { dates: string[]; price: Series; cohorts: Cohort[]
   const drop = pFrom ? pTo / pFrom - 1 : null;
   const from = drop !== null && drop <= -0.05 && last - peak >= 3 ? peak : last - 30;
   const priceFrom = price[from] ?? null;
+  const win = price.slice(from, last + 1).filter((x): x is number => x !== null && x !== undefined && x > 0);
+  const avgPx = win.length ? win.reduce((a, b) => a + b, 0) / win.length : null; // preço médio da janela, para converter BTC em dólares
+  const toUsd = (btc: number | null) => (btc !== null && avgPx !== null ? (btc * avgPx) / 1e6 : null);
   const dropPct = priceFrom ? pTo / priceFrom - 1 : null;
   const rows: WhoRow[] = [];
   if (inp.etf) {
     const win = inp.etf.days.filter((d) => d.date >= dates[from]);
     const btc = win.reduce((s, d) => s + (d.btcEq ?? 0), 0);
+    const netUsd = win.every((d) => typeof d.net === "number") ? win.reduce((s, d) => s + (d.net as number), 0) : null; // US$ mi realmente movimentados pelos fundos
     const by = new Map<string, number>();
     inp.etf.funds.forEach((t, k) => { const v = win.reduce((s, d) => s + (d.byFund[k] ?? 0), 0); by.set(inp.etf!.issuerOf(t), (by.get(inp.etf!.issuerOf(t)) ?? 0) + v); });
     const top = [...by.entries()].sort((a, b) => a[1] - b[1]).filter((e) => e[1] < 0).slice(0, 3).map(([n, v]) => `${n} −US$ ${nbr(Math.abs(v))} mi`).join(" · ");
-    rows.push({ id: "etf", label: "ETFs (emissores identificados)", btc, detail: top ? `fluxo dos pregões do período, em BTC equivalente. Maiores saídas: ${top}` : "fluxo dos pregões do período, em BTC equivalente", identified: true });
+    rows.push({ id: "etf", label: "ETFs (emissores identificados)", btc, usdMi: netUsd ?? toUsd(btc), detail: top ? `fluxo dos pregões do período, em BTC equivalente. Maiores saídas: ${top}` : "fluxo dos pregões do período, em BTC equivalente", identified: true });
   }
   for (const c of inp.cohorts) {
     const a = valAt(c.series, from), b = valAt(c.series, last);
-    rows.push({ id: c.id, label: `${c.label} (${c.range})`, btc: a !== null && b !== null ? b - a : null, detail: "variação do saldo da faixa (endereços, não identidade)", identified: false });
+    rows.push({ id: c.id, label: `${c.label} (${c.range})`, btc: a !== null && b !== null ? b - a : null, usdMi: a !== null && b !== null ? toUsd(b - a) : null, detail: "variação do saldo da faixa (endereços, não identidade)", identified: false });
   }
   const ea = valAt(inp.exchange, from), eb = valAt(inp.exchange, last);
   const exDelta = ea !== null && eb !== null ? eb - ea : null;
   const exPct = ea && exDelta !== null ? exDelta / ea : null;
-  rows.push({ id: "exch", label: "Saldo nas corretoras", btc: exDelta, detail: "positivo = entrou nas corretoras (pressão de venda); negativo = saiu", identified: false });
-  const caveats: string[] = ["É uma estimativa por grupos de tamanho: nenhum dado gratuito identifica quem vendeu, e quem vende no prejuízo ou no lucro só aparece com dados de custo por carteira (pago).", "Cada BTC vendido tem um comprador do outro lado: uma faixa reduzir não significa que o mercado vendeu mais do que comprou."];
+  rows.push({ id: "exch", label: "Saldo nas corretoras", btc: exDelta, usdMi: toUsd(exDelta), detail: "positivo = entrou nas corretoras (pressão de venda); negativo = saiu", identified: false });
+  const caveats: string[] = ["Valores em dólar: os ETFs são o dinheiro realmente movimentado pelos fundos; os demais grupos são BTC × preço médio do período (estimativa).", "É uma estimativa por grupos de tamanho: nenhum dado gratuito identifica quem vendeu, e quem vende no prejuízo ou no lucro só aparece com dados de custo por carteira (pago).", "Cada BTC vendido tem um comprador do outro lado: uma faixa reduzir não significa que o mercado vendeu mais do que comprou."];
   const suspect = exPct !== null && Math.abs(exPct) > 0.05;
   if (suspect) caveats.unshift("O saldo das corretoras mudou mais de 5% no período, o que sugere carteiras reclassificadas ou transferências internas (ex.: Binance em 06/12/2026). As linhas de corretoras e de baleias provavelmente não refletem compra ou venda.");
   const reducers = rows.filter((r) => r.id !== "exch" && r.btc !== null && r.btc < 0 && !(suspect && r.id === "whale")).sort((a, b) => (a.btc as number) - (b.btc as number));
   const verdict = reducers.length
-    ? `De ${dates[from].split("-").reverse().join("/")} a ${dates[last].split("-").reverse().join("/")} (preço ${dropPct === null ? "—" : `${(dropPct * 100).toFixed(1).replace(".", ",")}%`}), quem mais reduziu posição entre os grupos medidos: ${reducers.slice(0, 2).map((r) => `${r.label.split(" (")[0]} (${nbr(r.btc as number)} BTC)`).join(" e ")}.`
+    ? `De ${dates[from].split("-").reverse().join("/")} a ${dates[last].split("-").reverse().join("/")} (preço ${dropPct === null ? "—" : `${(dropPct * 100).toFixed(1).replace(".", ",")}%`}), quem mais reduziu posição entre os grupos medidos: ${reducers.slice(0, 2).map((r) => `${r.label.split(" (")[0]} (${nbr(r.btc as number)} BTC${r.usdMi !== null ? `, ${usdMi(r.usdMi, true)}` : ""})`).join(" e ")}.`
     : "Nenhum grupo medido reduziu posição no período.";
-  return { from: dates[from], to: dates[last], priceFrom, priceTo: pTo, dropPct, rows, verdict, caveats };
+  return { from: dates[from], to: dates[last], priceFrom, priceTo: pTo, dropPct, rows, verdict, caveats, avgPrice: avgPx };
 }

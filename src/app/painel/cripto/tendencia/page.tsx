@@ -4,6 +4,7 @@ import { PILLAR_WEIGHTS, TENDENCIA_VERSION } from "@/lib/tendencia";
 import { TrendChart, TrendGauge } from "@/components/TrendChart";
 import { LiveFlowPanel, LiveHeadline } from "@/components/LiveFlow";
 import type { FlowExtra } from "@/lib/tendencia-load";
+import { usdMi } from "@/lib/fmt-usd";
 import { DataGrid, type GridRow } from "@/components/DataGrid";
 import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
 
@@ -77,9 +78,9 @@ function WhoIsWho({ x }: { x: FlowExtra }) {
         <>
           <h3 className="mb-1 mt-4 text-sm font-semibold">Quem vendeu na queda?</h3>
           <p className="mb-2 text-xs text-white">{x.sold.verdict}</p>
-          <DataGrid mCols={2} template="minmax(0,2.4fr) minmax(0,1.2fr) minmax(0,3fr)"
-            cols={[{ label: "Grupo" }, { label: "Variação (BTC)" }, { label: "Como foi medido", wide: true }]}
-            rows={x.sold.rows.map((r): GridRow => ({ key: r.id, cells: [r.label, r.btc === null ? "indisponível" : `${r.btc > 0 ? "+" : "−"}${nb(Math.abs(r.btc))}`, `${r.identified ? "identificado por emissor. " : ""}${r.detail}`], tone: ["", r.btc === null ? "text-muted" : r.btc > 0 ? "text-up" : "text-down"] }))} />
+          <DataGrid mCols={2} template="minmax(0,2.2fr) minmax(0,1.1fr) minmax(0,1.2fr) minmax(0,3fr)"
+            cols={[{ label: "Grupo" }, { label: "Variação (BTC)" }, { label: "Valor (US$)" }, { label: "Como foi medido", wide: true }]}
+            rows={x.sold.rows.map((r): GridRow => ({ key: r.id, cells: [r.label, r.btc === null ? "indisponível" : `${r.btc > 0 ? "+" : "−"}${nb(Math.abs(r.btc))}`, r.usdMi === null ? "indisponível" : usdMi(r.usdMi, true), `${r.identified ? "identificado por emissor. " : ""}${r.detail}`], tone: ["", r.btc === null ? "text-muted" : r.btc > 0 ? "text-up" : "text-down", r.btc === null ? "text-muted" : r.btc > 0 ? "text-up" : "text-down"] }))} />
           <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[11px] text-muted">{x.sold.caveats.map((c) => <li key={c}>{c}</li>)}</ul>
         </>
       )}
