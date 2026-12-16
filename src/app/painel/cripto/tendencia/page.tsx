@@ -5,6 +5,7 @@ import { TrendChart, TrendGauge } from "@/components/TrendChart";
 import { LiveFlowPanel, LiveHeadline } from "@/components/LiveFlow";
 import type { FlowExtra } from "@/lib/tendencia-load";
 import { usdMi } from "@/lib/fmt-usd";
+import { BAND_LEGEND, buildResumo } from "@/lib/tendencia-resumo";
 import { DataGrid, type GridRow } from "@/components/DataGrid";
 import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
 
@@ -144,6 +145,7 @@ export default async function TendenciaPage() {
   const d = t.data, f = d.final;
   const pills = [d.pillars.chain, d.pillars.ta, d.pillars.etf, d.pillars.flow];
   const first = d.pillars.etf.chart.dates;
+  const resumo = buildResumo(d.pillars, f.score, d.flowExtra?.trava ?? false);
   const liveScores = { chain: d.pillars.chain.score, ta: d.pillars.ta.score, etf: d.pillars.etf.score, flowStructural: d.pillars.flow.score };
 
   return (
@@ -177,6 +179,35 @@ export default async function TendenciaPage() {
               </div>
             </a>
           ))}
+        </div>
+        <div className="mt-4 rounded-xl border border-gold/40 bg-panel-2 p-3 text-xs">
+          <h3 className="mb-1 text-sm font-semibold">Resumo da leitura</h3>
+          <p className="text-sm text-white"><b className={tone(f.score)}>{resumo.overallBand ?? "indisponível"}</b>{f.score !== null && <span className="text-muted"> · nota {nb(f.score)} de 100 (na abertura da página)</span>}</p>
+          <p className="mt-1 text-muted">{resumo.overallMeaning}</p>
+          <p className="mb-1 mt-2 font-semibold text-white">Por que essa nota</p>
+          <ul className="list-disc space-y-0.5 pl-5 text-muted">{resumo.overallWhy.map((t) => <li key={t}>{t}</li>)}</ul>
+          <p className="mb-1 mt-3 font-semibold text-white">O que cada pilar indica</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {resumo.pillars.map((q) => (
+              <div key={q.id} className="rounded-lg border border-line p-2" style={{ borderTopColor: PILLAR_COLOR[q.id], borderTopWidth: 2 }}>
+                <p className="font-semibold text-white">{PILLAR_SHORT[q.id]} · <span className={tone(q.score)}>{q.score === null ? "indisponível" : `${nb(q.score)} · ${q.band}`}</span></p>
+                <p className="mt-0.5 text-muted">{q.meaning}</p>
+                {q.because.length > 0 && <p className="mt-1 text-muted"><b className="text-white">Principais motivos:</b> {q.because.join("; ")}.</p>}
+                {q.against.length > 0 && <p className="mt-0.5 text-muted"><b className="text-white">Contra essa leitura:</b> {q.against.join("; ")}.</p>}
+                {q.note && <p className="mt-0.5 text-gold-soft">{q.note}</p>}
+              </div>
+            ))}
+          </div>
+          {resumo.whatChanges.length > 0 && (
+            <>
+              <p className="mb-1 mt-3 font-semibold text-white">O que mudaria essa leitura</p>
+              <ul className="list-disc space-y-0.5 pl-5 text-muted">{resumo.whatChanges.map((t) => <li key={t}>{t}</li>)}</ul>
+            </>
+          )}
+          <p className="mb-1 mt-3 font-semibold text-white">Como ler a nota (de 0 a 100)</p>
+          <DataGrid mCols={2} template="minmax(0,1.2fr) minmax(0,0.8fr) minmax(0,4fr)" cols={[{ label: "Faixa" }, { label: "Nota" }, { label: "O que significa", wide: true }]}
+            rows={BAND_LEGEND.map((b): GridRow => ({ key: b.band, cells: [`${b.title} (${b.band})`, b.range, b.text], tone: [b.band === resumo.overallBand ? "text-gold-soft" : ""] }))} />
+          <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[11px] text-muted">{resumo.caveats.map((t) => <li key={t}>{t}</li>)}</ul>
         </div>
         <div className="mt-4">
           <h3 className="mb-1 text-sm font-semibold">Os quatro pilares e a síntese desde o início dos ETFs</h3>
