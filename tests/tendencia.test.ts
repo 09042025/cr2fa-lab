@@ -86,3 +86,13 @@ test("consolidação: pesos, concordância e dado ausente", () => {
   assert.equal(bandOf(scoreOf(0)), "Neutra"); assert.equal(clamp(5), 1);
   assert.deepEqual(combine([], 3).sig, [null, null, null]);
 });
+
+import { pillarFrom as pf, v as mkv } from "../src/lib/tendencia";
+test("variáveis trazem o valor de 7 e 30 dias antes (pela data) para comparar", () => {
+  const dates = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10));
+  const raw = dates.map((_, i) => i as number | null);
+  const p = pf("chain", "t", [mkv("x", "X", "G", 1, "r", raw, () => 0.5, (n) => `v${n}`)], dates, []);
+  assert.equal(p.vars[0].value, "v39"); assert.equal(p.vars[0].prev7, "v32"); assert.equal(p.vars[0].prev30, "v9");
+  const short = pf("chain", "t", [mkv("x", "X", "G", 1, "r", raw.slice(0, 5), () => 0.5, (n) => `v${n}`)], dates.slice(0, 5), []);
+  assert.equal(short.vars[0].prev30, null);
+});

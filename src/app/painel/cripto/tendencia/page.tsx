@@ -5,6 +5,7 @@ import { TrendChart, TrendGauge } from "@/components/TrendChart";
 import { LiveFlowPanel, LiveHeadline } from "@/components/LiveFlow";
 import type { FlowExtra } from "@/lib/tendencia-load";
 import { usdMi } from "@/lib/fmt-usd";
+import LiqPanel from "@/components/LiqPanel";
 import { BAND_LEGEND, buildResumo } from "@/lib/tendencia-resumo";
 import type { DerivExtra, MacroExtra } from "@/lib/tendencia-load";
 import { DataGrid, type GridRow } from "@/components/DataGrid";
@@ -63,6 +64,7 @@ function MacroNote({ x }: { x: MacroExtra }) {
 function DerivNote({ x }: { x: DerivExtra }) {
   return (
     <div className="mt-4 text-xs text-muted">
+      <LiqPanel data={x.liqPanel ?? null} off={x.liqOff ?? false} />
       {x.now?.depthTable && (
         <>
           <h3 className="mb-1 text-sm font-semibold text-white">Profundidade do livro do perpétuo (US$ em ofertas até cada distância do preço)</h3>
@@ -107,10 +109,10 @@ function PillarSection({ id, p, intro, color, weight, children, noChart, unavail
           </div>
           {!noChart && <div className="mt-3"><TrendChart dates={p.chart.dates} price={p.chart.price} lines={[{ id: id, label: p.title, color, values: p.chart.score }]} defaultDays={id === "etf" ? 0 : 1095} smoothWin={id === "etf" ? 5 : 3} /></div>}
           <h3 className="mb-1 mt-4 text-sm font-semibold">Variáveis avaliadas</h3>
-          <DataGrid mCols={3} template="minmax(0,2.2fr) minmax(0,0.9fr) minmax(0,0.9fr) minmax(0,0.5fr) minmax(0,2.4fr)"
-            cols={[{ label: "Variável" }, { label: "Valor atual" }, { label: "Sinal (−1 a +1)" }, { label: "Peso" }, { label: "Regra", wide: true }]}
+          <DataGrid mCols={4} template="minmax(0,2fr) minmax(0,0.9fr) minmax(0,0.9fr) minmax(0,0.9fr) minmax(0,0.8fr) minmax(0,0.45fr) minmax(0,2.2fr)"
+            cols={[{ label: "Variável" }, { label: "Valor atual" }, { label: "Há 7 dias" }, { label: "Há 30 dias" }, { label: "Sinal" }, { label: "Peso" }, { label: "Regra", wide: true }]}
             rows={groups.flatMap((g): GridRow[] => [{ key: `h-${g}`, heading: g }, ...p.vars.filter((v) => v.group === g).map((v): GridRow => ({
-              key: v.id, cells: [v.label, v.value ?? "indisponível", v.weight === 0 ? "não pontua" : sigText(v.signal), v.weight === 0 ? "—" : nb(v.weight, 2), v.note ? `${v.rule} — ${v.note}` : v.rule], tone: ["", "", sigTone(v.signal)],
+              key: v.id, cells: [v.label, v.value ?? "indisponível", v.value === null ? "—" : v.prev7 ?? "sem histórico", v.value === null ? "—" : v.prev30 ?? "sem histórico", v.weight === 0 ? "não pontua" : sigText(v.signal), v.weight === 0 ? "—" : nb(v.weight, 2), v.note ? `${v.rule} — ${v.note}` : v.rule], tone: ["", "", "", "", sigTone(v.signal)],
             }))])} />
           {p.notEvaluated.length > 0 && (
             <>
