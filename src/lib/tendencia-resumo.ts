@@ -9,7 +9,7 @@ export const BAND_LEGEND: { band: string; range: string; title: string; text: st
   { band: "Alta forte", range: "80 a 100", title: "Alta forte", text: "Quase todos os sinais apontam para cima ao mesmo tempo." },
 ];
 
-const TITLE: Record<PillarId, string> = { chain: "On-chain", ta: "Análise técnica", etf: "ETFs", flow: "Participantes e rotação de capital", deriv: "Derivativos: futuros e opções", macro: "Liquidez, macro e estabilidade" };
+const TITLE: Record<PillarId, string> = { chain: "On-chain", ta: "Análise técnica", etf: "ETFs", flow: "Rotação de capital", deriv: "Derivativos: futuros e opções", macro: "Liquidez, macro e estabilidade" };
 const MEANING: Record<PillarId, { up: string; mid: string; down: string }> = {
   chain: { up: "O preço está barato ou saudável em relação ao custo de quem segura e à atividade da rede. Historicamente, essa região é de acumulação.", mid: "O preço está em faixa intermediária frente ao custo e à atividade da rede.", down: "O preço está caro ou esticado em relação ao custo de quem segura: região de risco de topo." },
   ta: { up: "Tendência e força do preço positivas: preço acima das médias e momentum de alta.", mid: "Tendência indefinida: preço perto das médias, sem momentum claro.", down: "Tendência e força do preço negativas: preço abaixo das médias e momentum de baixa." },

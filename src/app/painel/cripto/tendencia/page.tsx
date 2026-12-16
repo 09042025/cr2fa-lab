@@ -13,7 +13,7 @@ import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
-const PILLAR_SHORT: Record<string, string> = { chain: "On-chain", ta: "Análise técnica", etf: "ETFs", flow: "Participantes", deriv: "Derivativos", macro: "Macro" };
+const PILLAR_SHORT: Record<string, string> = { chain: "On-chain", ta: "Análise técnica", etf: "ETFs", flow: "Rotação de capital", deriv: "Derivativos", macro: "Macro" };
 const PILLAR_COLOR: Record<string, string> = { chain: "#38bdf8", ta: "#a78bfa", etf: "#22c55e", flow: "#f59e0b", deriv: "#ec4899", macro: "#14b8a6" };
 const br = (iso: string) => iso.split("-").reverse().join("/");
 const nb = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -284,7 +284,7 @@ export default async function TendenciaPage() {
             { id: "chain", label: "On-chain", color: "#38bdf8", values: f.series.chain, width: 1.6 },
             { id: "ta", label: "Análise técnica", color: "#a78bfa", values: f.series.ta },
             { id: "etf", label: "ETFs", color: "#22c55e", values: f.series.etf },
-            { id: "flow", label: "Participantes", color: "#f59e0b", values: f.series.flow },
+            { id: "flow", label: "Rotação de capital", color: "#f59e0b", values: f.series.flow },
             { id: "deriv", label: "Derivativos", color: "#ec4899", values: f.series.deriv },
             { id: "macro", label: "Macro", color: "#14b8a6", values: f.series.macro },
           ]} />

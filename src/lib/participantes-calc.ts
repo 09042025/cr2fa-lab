@@ -100,7 +100,7 @@ export function flowPillar(inp: FlowInput): { pillar: Pillar; trava: boolean; co
     { label: "Fluxo líquido diário entrando/saindo das corretoras", why: "métrica de fluxo não está no plano gratuito da Coin Metrics; usamos a variação do saldo total nas corretoras" },
     { label: "Tesourarias corporativas na nota", why: "a lista é mostrada, mas não pontua: a fonte pública não traz histórico diário" },
   ];
-  const pillarBase = pillarFrom("flow", "Participantes e rotação de capital", defs, inp.dates, notEv, 0.3);
+  const pillarBase = pillarFrom("flow", "Rotação de capital", defs, inp.dates, notEv, 0.3);
   const lastI = pillarBase.lastDate ? inp.dates.indexOf(pillarBase.lastDate) : -1;
   const trava = lastI >= 0 && flagged(lastI);
   const pillar: Pillar = trava ? { ...pillarBase, vars: pillarBase.vars.map((r) => (["whales30", "whale_vs_retail", "exch30", "exch90"].includes(r.id) ? { ...r, note: "ignorado agora: o saldo das corretoras variou mais de 5% em 30 dias, o que sugere carteiras reclassificadas ou transferências internas, não compra ou venda" } : r)) } : pillarBase;
