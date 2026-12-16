@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bsGamma, parseOption, parseFuture, maxPain, skew, termStructure, basis, depth, netGex, computeMetrics, interp, SIG, rollingPercentile, derivPillar, type DerivMetrics, type RawOpt, type RawFut, type Opt } from "../src/lib/derivativos-calc";
+import { bsDelta, slippage, bookStats, gammaFlip, bsGamma, parseOption, parseFuture, maxPain, skew, termStructure, basis, depth, netGex, computeMetrics, interp, SIG, rollingPercentile, derivPillar, type DerivMetrics, type RawOpt, type RawFut, type Opt } from "../src/lib/derivativos-calc";
 
 const NOW = Date.UTC(2026, 11, 16, 12);
 const S = 100000;
@@ -33,11 +33,41 @@ test("max pain: o strike onde as opções pagam menos", () => {
   assert.equal(maxPain(list.slice(0, 3), NOW), null); // poucos strikes
 });
 
-test("skew: put 10% abaixo menos call 10% acima, no vencimento de ~30 dias", () => {
-  const list = [o("BTC-15JAN27-90000-P", 5, 62), o("BTC-15JAN27-110000-C", 5, 52), o("BTC-15JAN27-100000-C", 5, 55)].map(po);
+test("delta de Black-Scholes: calls entre 0 e 1, puts entre −1 e 0, e paridade", () => {
+  const c = bsDelta(100, 100, 0.2, 1, "C") as number, p = bsDelta(100, 100, 0.2, 1, "P") as number;
+  assert.ok(Math.abs(c - 0.5398) < 1e-3);
+  assert.ok(Math.abs(c - p - 1) < 1e-9);
+  assert.equal(bsDelta(100, 100, 0, 1, "C"), null);
+});
+
+test("skew de 25 delta: IV da put de delta −0,25 menos IV da call de delta +0,25 (~30 dias)", () => {
+  // com IV ~55% e 30 dias, a put de 25 delta fica perto de 91 mil e a call de 25 delta perto de 112 mil
+  const list = [o("BTC-15JAN27-91000-P", 5, 62), o("BTC-15JAN27-112500-C", 5, 52), o("BTC-15JAN27-100000-C", 5, 55), o("BTC-15JAN27-80000-P", 5, 70)].map(po);
   const r = skew(list, S, NOW);
-  assert.ok(r && Math.abs(r.value - 10) < 1e-9);
-  assert.equal(skew([o("BTC-15JAN27-60000-P", 5, 62), o("BTC-15JAN27-110000-C", 5, 52)].map(po), S, NOW), null); // put longe demais de -10%
+  assert.ok(r && Math.abs(r.value - 10) < 1e-9, JSON.stringify(r));
+  assert.equal(skew([o("BTC-15JAN27-60000-P", 5, 62), o("BTC-15JAN27-150000-C", 5, 52)].map(po), S, NOW), null); // longe demais de 25 delta
+});
+
+test("derrapagem e profundidade do livro", () => {
+  const book = { mark: 100, bids: [[99.9, 5e6], [99.5, 5e6], [98, 20e6]] as [number, number][], asks: [[100.1, 5e6], [100.5, 5e6], [102, 20e6]] as [number, number][] };
+  const s10 = slippage(book, 10e6, "sell") as number; // 5 mi a 99,9 e 5 mi a 99,5: média 99,7
+  assert.ok(Math.abs(s10 - 0.003) < 1e-9);
+  assert.ok(Math.abs((slippage(book, 5e6, "buy") as number) - 0.001) < 1e-9);
+  assert.equal(slippage(book, 100e6, "sell"), null); // sem profundidade suficiente
+  const st = bookStats({ ...book, bids: [[99.9, 5e6], [99.5, 5e6], [98, 20e6], [90, 1e6]], asks: [[100.1, 5e6], [100.5, 5e6], [102, 20e6], [110, 1e6]] });
+  assert.equal(st.table.length, 4);
+  assert.deepEqual(st.table[1], { pct: 0.01, bid: 10e6, ask: 10e6 });
+  assert.ok(Math.abs((st.spreadBp as number) - 20) < 1e-6);
+  assert.ok(Math.abs((st.absorb100 as number) - 100e6 / 30e6) < 1e-9);
+});
+
+test("gamma flip: acha onde o gamma líquido troca de sinal e devolve null sem cruzamento", () => {
+  const mk = (t: "C" | "P", strikes: number[], oi: number) => strikes.map((k) => po(o(`BTC-15JAN27-${k}-${t}`, oi, 55)));
+  // puts pesadas abaixo e calls pesadas acima: o gamma líquido muda de sinal entre as duas pilhas
+  const opts = [...mk("P", [70000, 75000, 80000, 85000, 90000, 92000], 300), ...mk("C", [108000, 110000, 115000, 120000, 125000, 130000], 300)];
+  const f = gammaFlip(opts, S, NOW);
+  assert.ok(f !== null && f > 60000 && f < 140000, String(f));
+  assert.equal(gammaFlip(mk("C", [95000, 98000, 100000, 102000, 105000, 108000, 110000, 112000, 115000, 118000], 100), S, NOW), null); // só calls: sem cruzamento
 });
 
 test("estrutura a termo: curto acima do longo = positivo", () => {
@@ -91,7 +121,7 @@ test("percentil móvel não olha o futuro", () => {
   assert.deepEqual(rollingPercentile(s2).slice(0, 59), p.slice(0, 59)); // mudar o último não altera os anteriores
 });
 
-const fullMetrics = (over: Partial<DerivMetrics> = {}): DerivMetrics => ({ at: NOW, spot: S, funding8h: 0.0001, oiUsd: 3e9, basisAnn: 0.09, basisDays: 58, basisName: "BTC-13FEB27", bidUsd1: 60e6, askUsd1: 40e6, depthRatio: 1.5, callOi: 100, putOi: 70, pcr: 0.7, skew: 1, skewExpiry: "2027-01-15", termFront: 50, termBack: 52, term: -0.04, gexUsd: 2e8, maxPain: 100000, maxPainExpiry: "2027-01-15", ...over });
+const fullMetrics = (over: Partial<DerivMetrics> = {}): DerivMetrics => ({ at: NOW, spot: S, funding8h: 0.0001, oiUsd: 3e9, basisAnn: 0.09, basisDays: 58, basisName: "BTC-13FEB27", bidUsd1: 60e6, askUsd1: 40e6, depthRatio: 1.5, callOi: 100, putOi: 70, pcr: 0.7, skew: 1, skewExpiry: "2027-01-15", termFront: 50, termBack: 52, term: -0.04, gexUsd: 2e8, maxPain: 100000, maxPainExpiry: "2027-01-15", gammaFlip: 92000, ...over });
 const dayOf = (ms: number) => Math.floor(ms / 86400000);
 
 test("pilar de derivativos: cenário saudável e cenário de estresse, com cobertura", () => {

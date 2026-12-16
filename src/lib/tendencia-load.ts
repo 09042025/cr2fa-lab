@@ -10,15 +10,15 @@ import { derivPillar, type DerivMetrics } from "./derivativos-calc";
 import { futuresEnabled, getLiquidations } from "./futures";
 import { getCot } from "./cftc";
 import { cmeHedge } from "./ecci-ext";
-import { getMacroSet, getPegStress, getKimchi } from "./macro";
-import { macroPillar, type CorrRow } from "./macro-calc";
+import { getMacroSet, getPegStress, getKimchi, getHourly } from "./macro";
+import { macroPillar, sessionStats, type CorrRow, type LagRow, type SessionStats } from "./macro-calc";
 import { chainPillar, taPillar, etfPillar, consolidate, unavailablePillar, TENDENCIA_VERSION, type Pillar, type Consolidated, type PillarId } from "./tendencia";
 
 export interface ChartData { dates: string[]; score: (number | null)[]; price: (number | null)[] }
 export interface PillarOut extends Omit<Pillar, "history"> { chart: ChartData }
 export interface FlowExtra { cohorts: CohortRow[]; exchangeBtc: number | null; stableUsd: number | null; treasuries: TreasuryData | null; dominance: number | null; sources: string[]; missing: string[]; diag: string[]; sold: WhoSold | null; trava: boolean }
 export interface DerivExtra { now: DerivMetrics | null; sources: string[]; diag: string[]; histDays: number }
-export interface MacroExtra { corr: CorrRow[]; kimchi: { premium: number; krw: number; usd: number; fx: number } | null; sources: string[]; diag: string[] }
+export interface MacroExtra { corr: CorrRow[]; lag: LagRow[]; sessions: SessionStats | null; kimchi: { premium: number; krw: number; usd: number; fx: number } | null; sources: string[]; diag: string[] }
 export interface TendenciaOut {
   version: string; builtAt: number;
   pillars: Record<PillarId, PillarOut>;
@@ -127,15 +127,17 @@ async function build(): Promise<TendenciaOut> {
     let kimchi: MacroExtra["kimchi"] = null;
     const fx = setR.data?.series.DEXKOUS; const fxLast = fx?.length ? fx[fx.length - 1].v : null;
     try { kimchi = (await getKimchi(fxLast)).data; } catch { /* informativo */ }
+    let sessions: SessionStats | null = null;
+    try { const h = await getHourly(); sessions = h.data ? sessionStats(h.data) : null; if (!sessions) diag.push(`Sessões de negociação: Kraken sem resposta${h.error ? ` — ${h.error}` : ""}.`); } catch { diag.push("Sessões de negociação: Kraken sem resposta."); }
     if (!kimchi) diag.push("Prêmio coreano: sem resposta da Upbit, da Coinbase ou do câmbio dólar/won.");
     if (setR.data) {
       const r = macroPillar({ start: b0.start, n: b0.n, dates: chain.history.dates, price, fred: setR.data.series, peg: pegR.data });
       macro = r.pillar;
-      macroExtra = { corr: r.corr, kimchi, diag, sources: ["FRED", ...(pegR.data ? ["DefiLlama"] : []), ...(kimchi ? ["Upbit"] : [])] };
-    } else macroExtra = { corr: [], kimchi, diag, sources: [] };
+      macroExtra = { corr: r.corr, lag: r.lag, sessions, kimchi, diag, sources: ["FRED", ...(pegR.data ? ["DefiLlama"] : []), ...(kimchi ? ["Upbit"] : []), ...(sessions ? ["Kraken"] : [])] };
+    } else macroExtra = { corr: [], lag: [], sessions, kimchi, diag, sources: [] };
   } catch (e) {
     console.error("[tendencia] pilar 6 falhou", e instanceof Error ? e.message : e);
-    macro = null; macroExtra = { corr: [], kimchi: null, sources: [], diag: [`Erro ao montar o pilar: ${e instanceof Error ? e.message : "desconhecido"}`] };
+    macro = null; macroExtra = { corr: [], lag: [], sessions: null, kimchi: null, sources: [], diag: [`Erro ao montar o pilar: ${e instanceof Error ? e.message : "desconhecido"}`] };
   }
   const etf = ecci.ready ? etfPillar(ecci.days, ecci.funds) : null;
   if (!chain && !etf) throw new Error("sem dados on-chain nem de ETFs");
@@ -155,5 +157,5 @@ async function build(): Promise<TendenciaOut> {
 
 /** Cache de 30 minutos: o cálculo percorre todo o histórico on-chain e dos ETFs. */
 export function loadTendencia(): Promise<Cached<TendenciaOut>> {
-  return cached<TendenciaOut>("tendencia:v9", 30 * 60, build);
+  return cached<TendenciaOut>("tendencia:v10", 30 * 60, build);
 }

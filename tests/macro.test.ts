@@ -56,11 +56,38 @@ test("pilar macro: cenário favorável × cenário de estresse, com tabela de co
   assert.equal(good.pillar.available, true);
   assert.ok((good.pillar.score as number) > 60, `favorável: ${good.pillar.score}`);
   assert.ok((bad.pillar.score as number) < 40, `estresse: ${bad.pillar.score}`);
-  assert.ok(good.corr.length === 5 && good.corr.some((r) => r.c90 !== null));
+  assert.ok(good.corr.length === 9 && good.corr.find((r) => r.label === "Ouro")?.c90 === null && good.corr.some((r) => r.c90 !== null));
   assert.equal(good.corr.find((r) => r.label === "S&P 500")?.c90, null); // série não informada: indisponível, nunca zero
   assert.ok(good.pillar.history.score.filter((x) => x !== null).length > 50); // tem histórico, não só o último dia
 });
 test("sem nenhuma série, o pilar fica indisponível", () => {
   const r = macroPillar({ ...mk(100, true), fred: {}, peg: null });
   assert.equal(r.pillar.available, false); assert.equal(r.pillar.score, null);
+});
+
+import { lagScan, sessionStats } from "../src/lib/macro-calc";
+test("teste de defasagem acha o atraso embutido nos dados (90 dias) e marca como consistente", () => {
+  const n = 3200;
+  const liq = Array.from({ length: n }, (_, i) => 1000 * Math.exp(0.3 * Math.sin((2 * Math.PI * i) / 400) + 0.0002 * i) as number | null);
+  const price = Array.from({ length: n }, (_, i) => (i >= 90 ? 100 * Math.exp(2 * Math.log(liq[i - 90] as number / 1000)) : null));
+  const rows = lagScan(liq, price);
+  const r90 = rows.find((r) => r.lag === 90)!;
+  assert.ok((r90.all as number) > 0.9, JSON.stringify(r90)); assert.equal(r90.verdict, "consistente");
+  assert.ok(rows.find((r) => r.lag === 0)!.all !== r90.all);
+  assert.deepEqual(lagScan(Array(100).fill(null), Array(100).fill(null)).map((r) => r.verdict), Array(7).fill("indisponível"));
+});
+test("sessões: retorno por sessão, parte do volume e fim de semana × dia útil", () => {
+  const t0 = Date.UTC(2026, 10, 2) / 1000; // segunda-feira
+  const candles: number[][] = [];
+  for (let h = 0; h < 24 * 28; h++) {
+    const t = t0 + h * 3600, hr = h % 24, dow = new Date(t * 1000).getUTCDay();
+    const o = 100000, c = o * (hr < 8 ? 1.001 : hr >= 14 && hr < 21 ? 0.9995 : 1); // Ásia sobe, EUA cai
+    candles.push([t, o, o, o, c, o, dow === 0 || dow === 6 ? 5 : 10, 1]);
+  }
+  const s = sessionStats(candles)!;
+  const get = (l: string) => s.sessions.find((x) => x.label === l)!;
+  assert.ok((get("Ásia").retPct as number) > 0.05); assert.ok((get("EUA").retPct as number) < 0);
+  assert.ok(Math.abs(s.sessions.reduce((a, x) => a + (x.volPct as number), 0) - 100) < 1e-6);
+  assert.ok(Math.abs((s.weekendVolRatio as number) - 0.5) < 1e-9);
+  assert.equal(sessionStats(candles.slice(0, 50)), null);
 });
