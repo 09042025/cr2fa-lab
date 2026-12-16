@@ -2,11 +2,11 @@ import { cached, fetchJson, type Cached } from "./market";
 import { fredSeries, netLiquidity, type Obs } from "./fred";
 
 /** Séries do FRED (St. Louis Fed), públicas e sem custo. Cada uma pode falhar sozinha. */
-export const FRED_IDS = ["WALCL", "WTREGEN", "RRPONTSYD", "M2SL", "DTWEXBGS", "DFII10", "DGS10", "BAMLH0A0HYM2", "VIXCLS", "NASDAQCOM", "SP500", "DEXKOUS"] as const;
+export const FRED_IDS = ["WALCL", "WTREGEN", "RRPONTSYD", "M2SL", "DTWEXBGS", "DFII10", "DGS10", "BAMLH0A0HYM2", "VIXCLS", "NASDAQCOM", "SP500", "DEXKOUS", "WRESBAL", "SOFR", "DCOILWTICO"] as const;
 export interface MacroSet { series: Record<string, Obs[]>; failed: string[] }
 
 export function getMacroSet(): Promise<Cached<MacroSet>> {
-  return cached<MacroSet>("macro:fred:v1", 6 * 3600, async () => {
+  return cached<MacroSet>("macro:fred:v2", 6 * 3600, async () => {
     const res = await Promise.allSettled(FRED_IDS.map((id) => fredSeries(id)));
     const series: Record<string, Obs[]> = {}, failed: string[] = [];
     res.forEach((r, i) => { if (r.status === "fulfilled") series[FRED_IDS[i]] = r.value; else failed.push(FRED_IDS[i]); });
@@ -39,5 +39,17 @@ export function getKimchi(usdkrw: number | null): Promise<Cached<{ premium: numb
     const krw = Number(up?.[0]?.trade_price), usd = Number(cb?.price);
     if (!(krw > 0 && usd > 0)) throw new Error("preço inválido");
     return { premium: krw / (usd * usdkrw) - 1, krw, usd, fx: usdkrw };
+  });
+}
+
+/** Velas horárias da Kraken (BTC/USD, ~30 dias): [tempo(s), abertura, máxima, mínima, fechamento, vwap, volume, negócios]. */
+export function getHourly(): Promise<Cached<number[][]>> {
+  return cached<number[][]>("macro:kraken1h:v1", 30 * 60, async () => {
+    const r = await fetchJson<{ error?: string[]; result?: Record<string, unknown> }>("https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=60", {}, 20000);
+    if (r.error?.length) throw new Error(r.error.join("; "));
+    const key = Object.keys(r.result ?? {}).find((k) => k !== "last");
+    const rows = key ? (r.result?.[key] as unknown[][]) : null;
+    if (!rows || rows.length < 200) throw new Error("Kraken sem velas horárias suficientes");
+    return rows.map((x) => [Number(x[0]), Number(x[1]), Number(x[2]), Number(x[3]), Number(x[4]), Number(x[5]), Number(x[6]), Number(x[7])]).filter((x) => x.every(Number.isFinite));
   });
 }

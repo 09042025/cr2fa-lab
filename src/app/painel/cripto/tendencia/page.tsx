@@ -34,6 +34,22 @@ function MacroNote({ x }: { x: MacroExtra }) {
           rows={x.corr.map((r): GridRow => ({ key: r.label, cells: [r.label, cf(r.c30), cf(r.c90), cf(r.c180)], tone: ["", ct(r.c30), ct(r.c90), ct(r.c180)] }))} />
       )}
       <p className="mt-1">De −1 a +1, usando retornos entre pregões consecutivos. Perto de +1 = anda junto; perto de −1 = anda contra; perto de 0 = descolado. Informativo, exceto o regime com o Nasdaq, que pontua.</p>
+      {x.lag.length > 0 && (
+        <>
+          <h3 className="mb-1 mt-3 text-sm font-semibold text-white">Teste de defasagem: liquidez do Fed × Bitcoin</h3>
+          <DataGrid mCols={3} template="minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr)" cols={[{ label: "Defasagem" }, { label: "Correlação" }, { label: "1ª metade" }, { label: "2ª metade" }, { label: "Leitura", wide: true }]}
+            rows={x.lag.map((r): GridRow => ({ key: String(r.lag), cells: [`${r.lag} dias`, r.all === null ? "indisponível" : nb(r.all, 2), r.first === null ? "indisponível" : nb(r.first, 2), r.second === null ? "indisponível" : nb(r.second, 2), `${r.verdict} (${r.n} meses)`], tone: ["", ct(r.all), ct(r.first), ct(r.second), r.verdict === "consistente" ? "text-up" : ""] }))} />
+          <p className="mt-1">Correlação entre a variação de 30 dias da liquidez líquida do Fed, medida a N dias de distância, e o retorno de 30 dias do Bitcoin, em pontos mensais sem sobreposição, no período inteiro e em cada metade (validação fora da amostra). "Consistente" = mesmo sinal nas duas metades. Descritivo: não prova causalidade e não controla tendências comuns. Não se presume atraso fixo de 90 dias.</p>
+        </>
+      )}
+      {x.sessions && (
+        <>
+          <h3 className="mb-1 mt-3 text-sm font-semibold text-white">Sessões de negociação (últimos {x.sessions.days} dias, Kraken)</h3>
+          <DataGrid mCols={3} template="minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1fr)" cols={[{ label: "Sessão" }, { label: "Horário" }, { label: "Retorno médio por dia" }, { label: "Volume" }]}
+            rows={x.sessions.sessions.map((r): GridRow => ({ key: r.label, cells: [r.label, r.hours, r.retPct === null ? "indisponível" : `${r.retPct >= 0 ? "+" : "−"}${nb(Math.abs(r.retPct), 2)}%`, r.volPct === null ? "indisponível" : `${nb(r.volPct, 0)}%`], tone: ["", "", r.retPct === null ? "text-muted" : r.retPct >= 0 ? "text-up" : "text-down"] }))} />
+          <p className="mt-1">{x.sessions.weekendVolRatio !== null ? `Volume por dia no fim de semana: ${nb(x.sessions.weekendVolRatio * 100, 0)}% do de um dia útil. ` : ""}{x.sessions.weekendAbsRet !== null && x.sessions.weekdayAbsRet !== null ? `Movimento médio por hora: ${nb(x.sessions.weekendAbsRet * 100, 3)}% no fim de semana contra ${nb(x.sessions.weekdayAbsRet * 100, 3)}% em dia útil. ` : ""}Horários aproximados (a abertura dos EUA é 13h30 UTC e há horário de verão); o horário não comprova a nacionalidade do investidor. Informativo, não pontua; amostra de ~30 dias.</p>
+        </>
+      )}
       <h3 className="mb-1 mt-3 text-sm font-semibold text-white">Prêmio coreano (kimchi)</h3>
       <p>{x.kimchi ? `${x.kimchi.premium >= 0 ? "+" : "−"}${nb(Math.abs(x.kimchi.premium) * 100, 2)}%: preço do Bitcoin na Upbit (₩ ${nb(x.kimchi.krw, 0)}) contra o preço em dólar (US$ ${nb(x.kimchi.usd, 0)}) convertido pelo câmbio dólar/won (${nb(x.kimchi.fx, 0)}). Prêmio alto indica demanda de varejo asiático; negativo, demanda fraca. Informativo, não pontua.` : "indisponível agora."}</p>
       <h3 className="mb-1 mt-3 text-sm font-semibold text-white">Fonte e limites</h3>
@@ -49,12 +65,20 @@ function DerivNote({ x }: { x: DerivExtra }) {
   return (
     <div className="mt-4 text-xs text-muted">
       <LiqPanel data={x.liqPanel ?? null} off={x.liqOff ?? false} />
-      <h3 className="mb-1 text-sm font-semibold text-white">Fonte e limites</h3>
+      {x.now?.depthTable && (
+        <>
+          <h3 className="mb-1 text-sm font-semibold text-white">Profundidade do livro do perpétuo (US$ em ofertas até cada distância do preço)</h3>
+          <DataGrid mCols={3} template="minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,1fr)" cols={[{ label: "Distância" }, { label: "Compras" }, { label: "Vendas" }, { label: "Compra ÷ venda" }]}
+            rows={x.now.depthTable.map((r): GridRow => ({ key: String(r.pct), cells: [`até ${nb(r.pct * 100, 1)}%`, r.bid === null ? "indisponível" : usdMi(r.bid / 1e6), r.ask === null ? "indisponível" : usdMi(r.ask / 1e6), r.bid !== null && r.ask ? nb(r.bid / r.ask, 2) : "indisponível"] }))} />
+          <p className="mt-1">{x.now.spreadBp != null ? `Spread: ${nb(x.now.spreadBp, 2)} pontos-base. ` : ""}{x.now.slip?.map((s) => `Ordem a mercado de US$ ${nb(s.usd / 1e6, 0)} mi: venda derrapa ${s.sell === null ? "indisponível" : `${nb(s.sell * 100, 2)}%`}, compra ${s.buy === null ? "indisponível" : `${nb(s.buy * 100, 2)}%`}. `).join("")}{x.now.absorb100 != null ? `Uma venda de US$ 100 mi consumiria, em teoria, ${nb(x.now.absorb100 * 100, 0)}% da profundidade de compra até 2%. ` : ""}Faixa "indisponível" = o livro baixado não chega até ela. Ordens podem ser canceladas ou repostas: não é previsão de impacto no preço.</p>
+        </>
+      )}
+      <h3 className="mb-1 mt-3 text-sm font-semibold text-white">Fonte e limites</h3>
       <ul className="list-disc space-y-0.5 pl-5">
         <li>Fonte: {x.sources.length ? x.sources.join(", ") : "nenhuma respondeu agora"}. A Deribit é só uma parte do mercado de derivativos (a maior parte dos futuros está na Binance, Bybit, OKX e CME): os números mostram o posicionamento nela, não no mercado inteiro.</li>
         <li>Histórico próprio: {x.histDays} {x.histDays === 1 ? "dia guardado" : "dias guardados"} pelo app. O interesse em aberto contra o preço precisa de 7 dias; o histórico do financiamento (30 dias) e do DVOL (1 ano) vem da própria Deribit.</li>
         <li>Financiamento e long/short da Binance entram ao vivo no pilar de participantes (pelo seu aparelho). Aqui o financiamento é o da Deribit.</li>
-        <li>Gamma e max pain são estimativas: ninguém publica quem está comprado ou vendido em opções, então usa-se a convenção de mercado (operadores comprados em calls e vendidos em puts).</li>
+        <li>CVD (saldo de agressões) e fluxo por tamanho de ordem estão ao vivo no pilar de participantes. Gamma, gamma flip e max pain são estimativas: ninguém publica quem está comprado ou vendido em opções, então usa-se a convenção de mercado (operadores comprados em calls e vendidos em puts).</li>
         {x.diag.map((t) => <li key={t} className="text-gold-soft">{t}</li>)}
       </ul>
     </div>
