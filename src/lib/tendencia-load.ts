@@ -76,7 +76,7 @@ async function build(): Promise<TendenciaOut> {
     if (!stable.data) diag.push(`DefiLlama (stablecoins): sem resposta${stable.error ? ` — ${stable.error}` : ""}.`);
     if (!treas.data) diag.push(`CoinGecko (tesourarias): sem resposta${treas.error ? ` — ${treas.error}` : ""}.`);
     let sold: WhoSold | null = null;
-    try { sold = whoSold({ dates, price, cohorts: res.cohortsRaw, exchange: cm.data?.exchange ? toSeries(cm.data.exchange) : null, etf: ecci.ready ? { days: ecci.days, funds: ecci.funds, issuerOf } : null }); } catch { sold = null; }
+    try { sold = whoSold({ dates, price, cohorts: res.cohortsRaw, exchange: cm.data?.exchange ? toSeries(cm.data.exchange) : null, cohortSource: bgBands && Object.keys(bgBands).length ? "BGeometrics" : "Coin Metrics", etf: ecci.ready ? { days: ecci.days, funds: ecci.funds, issuerOf } : null }); } catch { sold = null; }
     flowExtra = { sold, trava: res.trava, diag, cohorts: res.cohorts, exchangeBtc: res.exchangeBtc, stableUsd: res.stableUsd, treasuries: treas.data, dominance: dom.data?.btc ?? null, sources: srcs, missing: cm.data?.missing ?? [] };
   } catch (e) {
     // o 4º pilar nunca derruba a página: sem ele, a síntese usa os outros pilares

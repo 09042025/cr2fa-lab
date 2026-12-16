@@ -80,7 +80,30 @@ function WhoIsWho({ x }: { x: FlowExtra }) {
           <p className="mb-2 text-xs text-white">{x.sold.verdict}</p>
           <DataGrid mCols={2} template="minmax(0,2.2fr) minmax(0,1.1fr) minmax(0,1.2fr) minmax(0,3fr)"
             cols={[{ label: "Grupo" }, { label: "Variação (BTC)" }, { label: "Valor (US$)" }, { label: "Como foi medido", wide: true }]}
-            rows={x.sold.rows.map((r): GridRow => ({ key: r.id, cells: [r.label, r.btc === null ? "indisponível" : `${r.btc > 0 ? "+" : "−"}${nb(Math.abs(r.btc))}`, r.usdMi === null ? "indisponível" : usdMi(r.usdMi, true), `${r.identified ? "identificado por emissor. " : ""}${r.detail}`], tone: ["", r.btc === null ? "text-muted" : r.btc > 0 ? "text-up" : "text-down", r.btc === null ? "text-muted" : r.btc > 0 ? "text-up" : "text-down"] }))} />
+            rows={x.sold.rows.map((r): GridRow => ({ key: r.id, cells: [<a href={r.source.url} target="_blank" rel="noopener noreferrer" className="text-gold-soft underline decoration-dotted underline-offset-2" title={`Abrir a fonte: ${r.source.name}`}>{r.label} ↗</a>, r.btc === null ? "indisponível" : `${r.btc > 0 ? "+" : "−"}${nb(Math.abs(r.btc))}`, r.usdMi === null ? "indisponível" : usdMi(r.usdMi, true), `${r.identified ? "identificado por emissor. " : ""}${r.detail}`], tone: ["", r.btc === null ? "text-muted" : r.btc > 0 ? "text-up" : "text-down", r.btc === null ? "text-muted" : r.btc > 0 ? "text-up" : "text-down"] }))} />
+          <h4 className="mb-1 mt-3 text-xs font-semibold">Nome do grupo = link para a fonte · toque abaixo para ver quem são e como medimos</h4>
+          <div className="space-y-1.5">
+            {x.sold.rows.map((r) => (
+              <details key={r.id} className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-xs">
+                <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+                  <span className="font-medium text-white">{r.label}</span>
+                  <span className={r.btc === null ? "text-muted" : r.btc > 0 ? "text-up" : "text-down"}>{r.btc === null ? "indisponível" : `${r.btc > 0 ? "+" : "−"}${nb(Math.abs(r.btc))} BTC`}{r.usdMi !== null ? ` · ${usdMi(r.usdMi, true)}` : ""}</span>
+                </summary>
+                <div className="mt-2 space-y-1.5 text-muted">
+                  <p><b className="text-white">Quem são:</b> {r.who}</p>
+                  <p><b className="text-white">Fonte:</b> <a href={r.source.url} target="_blank" rel="noopener noreferrer" className="text-gold-soft underline">{r.source.name}</a></p>
+                  <p><b className="text-white">Como medimos:</b> {r.source.how}</p>
+                  {r.members && r.members.length > 0 && (
+                    <div>
+                      <p className="mb-1 font-semibold text-white">Fundo a fundo no período (identificados)</p>
+                      <DataGrid mCols={2} template="minmax(0,3fr) minmax(0,1.2fr)" cols={[{ label: "Fundo (emissor)" }, { label: "Fluxo (US$)" }]}
+                        rows={r.members.map((m): GridRow => ({ key: m.name, cells: [m.name, usdMi(m.usdMi, true)], tone: ["", m.usdMi > 0 ? "text-up" : "text-down"] }))} />
+                    </div>
+                  )}
+                </div>
+              </details>
+            ))}
+          </div>
           <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[11px] text-muted">{x.sold.caveats.map((c) => <li key={c}>{c}</li>)}</ul>
         </>
       )}
