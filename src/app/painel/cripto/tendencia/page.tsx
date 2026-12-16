@@ -279,7 +279,7 @@ export default async function TendenciaPage() {
         </div>
         <div className="mt-4">
           <h3 className="mb-1 text-sm font-semibold">Os seis pilares e a síntese desde o início do Bitcoin</h3>
-          <TrendChart dates={f.dates} price={f.price} defaultDays={0} smoothWin={7} thin lines={[
+          <TrendChart dates={f.dates} price={f.price} defaultDays={0} smoothWin={7} thin corrWinner lines={[
             { id: "total", label: "Bitcoin Intelligence", color: "#f8fafc", values: f.series.total, width: 2.6 },
             { id: "chain", label: "On-chain", color: "#38bdf8", values: f.series.chain, width: 1.6 },
             { id: "ta", label: "Análise técnica", color: "#a78bfa", values: f.series.ta },
@@ -288,7 +288,7 @@ export default async function TendenciaPage() {
             { id: "deriv", label: "Derivativos", color: "#ec4899", values: f.series.deriv },
             { id: "macro", label: "Macro", color: "#14b8a6", values: f.series.macro },
           ]} />
-          <p className="mt-2 text-[11px] text-muted">Histórico completo ({f.dates.length ? br(f.dates[0]) : "—"} em diante; antes de 2018 o gráfico mostra um ponto a cada 3 dias). Cada pilar começa quando seus dados começam (ETFs: {first.length ? br(first[0]) : "—"}, início dos fundos spot nos EUA); em cada data a síntese usa só os pilares que já têm dado, com os pesos redistribuídos, e só aparece quando eles somam pelo menos 50% do peso. Por isso o começo da linha branca depende de quando os pilares passam a existir. Faixas: 0–20 baixa forte · 20–40 baixa · 40–60 neutra · 60–80 alta · 80–100 alta forte.</p>
+          <p className="mt-2 text-[11px] text-muted">Histórico completo ({f.dates.length ? br(f.dates[0]) : "—"} em diante; antes de 2018 o gráfico mostra um ponto a cada 3 dias). Cada pilar começa quando seus dados começam (ETFs: {first.length ? br(first[0]) : "—"}, início dos fundos spot nos EUA); em cada data a síntese usa só os pilares que já têm dado, com os pesos redistribuídos, e só aparece quando eles somam pelo menos 50% do peso. Por isso o começo da linha branca depende de quando os pilares passam a existir. "Maior correlação com o preço" é o pilar cuja nota mais acompanha o preço do BTC (correlação de Pearson, nível) dentro do período escolhido; é descritivo e não prova causalidade. Faixas: 0–20 baixa forte · 20–40 baixa · 40–60 neutra · 60–80 alta · 80–100 alta forte.</p>
         </div>
       </section>
 

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { corrWinner as calcWinner } from "@/lib/trend-corr";
 
 export interface TLine { id: string; label: string; color: string; values: (number | null)[]; width?: number }
 const BANDS: [number, number, string][] = [[0, 20, "rgba(239,68,68,0.14)"], [20, 40, "rgba(245,158,11,0.08)"], [40, 60, "rgba(148,163,184,0.04)"], [60, 80, "rgba(132,204,22,0.08)"], [80, 100, "rgba(34,197,94,0.14)"]];
@@ -16,7 +17,7 @@ function ema(v: (number | null)[], win: number): (number | null)[] {
 }
 
 /** Gráfico de notas de 0 a 100 (50 = neutro), fundo preto, com zoom, arrastar, tela cheia e o preço do Bitcoin (log) em amarelo. */
-export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, smoothWin = 5, thin = false, live = false }: { dates: string[]; lines: TLine[]; price?: (number | null)[]; defaultDays?: number; smoothWin?: number; thin?: boolean; live?: boolean }) {
+export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, smoothWin = 5, thin = false, live = false, corrWinner = false }: { dates: string[]; lines: TLine[]; price?: (number | null)[]; defaultDays?: number; smoothWin?: number; thin?: boolean; live?: boolean; corrWinner?: boolean }) {
   const N = dates.length;
   const startFor = (days: number) => {
     if (!days || !N) return 0;
@@ -87,6 +88,8 @@ export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, s
 
   const hv = hover ?? b;
   const pHv = pr[hv] ?? null;
+  // vencedor de correlação: pilar (sem a síntese) mais correlacionado com o log do preço na janela visível; muda com o período escolhido
+  const win = corrWinner && price ? calcWinner(rawLines.filter((l) => l.id !== "total" && !off[l.id]), pr, a, b) : null;
   const content = (
     <div className={full ? "flex h-full flex-col" : ""}>
       <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
@@ -100,6 +103,7 @@ export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, s
         <span className="text-muted">{lab(hv)}</span>
         <span style={{ color: YELLOW }} className="font-extrabold">Preço do BTC: {pHv ? usd(pHv) : "indisponível"}</span>
         {lines.map((l) => { const raw = rawLines.find((r) => r.id === l.id)?.values[hv]; return <span key={l.id} className={off[l.id] ? "opacity-40" : ""}><span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: l.color }} />{l.label}: <b>{raw === null || raw === undefined ? "—" : Math.round(raw)}</b></span>; })}
+        {corrWinner && <span className="font-semibold" title="Correlação (Pearson) entre a nota de cada pilar e o preço do BTC (log) dentro do período visível. Descritiva: não prova causalidade."><span className="text-muted">Maior correlação com o preço:</span> {win ? <span style={{ color: win.color }}>{win.label} ({win.r >= 0 ? "+" : "−"}{Math.abs(win.r).toFixed(2).replace(".", ",")})</span> : <span className="text-muted">indisponível</span>}</span>}
       </div>
       <div ref={full ? box : undefined} className={full ? "relative min-h-0 flex-1" : ""}>
         <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className={`select-none bg-black ${full ? "absolute inset-0 h-full w-full" : "w-full"}`} style={{ touchAction: "none", cursor: "crosshair" }} role="img" aria-label="Gráfico das notas de tendência de 0 a 100"
