@@ -96,4 +96,6 @@ test("quem vendeu: lista quem mais reduziu e avisa quando as corretoras parecem 
   assert.ok(out && out.rows.length === 4);
   assert.ok(out!.verdict.includes("Tubarões") || out!.verdict.includes("ETFs"));
   assert.ok(out!.caveats[0].includes("reclassificadas"));
+  assert.ok(out!.rows.every((r) => r.usdMi !== null));
+  assert.ok(/US\$/.test(out!.verdict));
 });
