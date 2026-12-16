@@ -50,6 +50,31 @@ export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, s
     return () => { window.removeEventListener("keydown", k); document.body.style.overflow = o; };
   }, [full]);
 
+  // Celular: ouvintes nativos NÃO passivos, para o navegador não roubar o gesto (zoom da página, rolagem, menu de segurar).
+  // Assim, segurar o dedo mostra os valores e um segundo dedo faz o zoom em pinça sem soltar. Toque duplo volta ao início.
+  const resetRef = useRef<() => void>(() => {});
+  const lastTap = useRef(0);
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const stop = (e: Event) => { if (e.cancelable) e.preventDefault(); };
+    const start = (e: TouchEvent) => {
+      stop(e);
+      if (e.touches.length === 1) { const t = Date.now(); if (t - lastTap.current < 300) resetRef.current(); lastTap.current = t; }
+    };
+    const end = (e: TouchEvent) => { stop(e); if (e.touches.length < 2) pinch.current = null; };
+    const gest = (e: Event) => stop(e); // Safari/iOS: impede o zoom da página inteira
+    el.addEventListener("touchstart", start, { passive: false });
+    el.addEventListener("touchmove", stop, { passive: false });
+    el.addEventListener("touchend", end, { passive: false });
+    el.addEventListener("touchcancel", () => { pinch.current = null; });
+    for (const g of ["gesturestart", "gesturechange", "gestureend"]) el.addEventListener(g, gest, { passive: false } as AddEventListenerOptions);
+    return () => {
+      el.removeEventListener("touchstart", start); el.removeEventListener("touchmove", stop); el.removeEventListener("touchend", end);
+      for (const g of ["gesturestart", "gesturechange", "gestureend"]) el.removeEventListener(g, gest);
+    };
+  }, [full, N]);
+
   const [a, b] = days === -1 ? view : [startFor(days), N - 1];
   if (N < 2 || b - a < 1) return <p className="text-sm text-muted">Histórico insuficiente para o gráfico.</p>;
   const { w: W, h: H } = size, L = 30, R = 8, T = 10, B = 22;
@@ -67,6 +92,7 @@ export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, s
   const zoom = (f: number, center = (a + b) / 2) => { const span = (b - a) * f; const ratio = (center - a) / (b - a); setView(clampView(center - span * ratio, center + span * (1 - ratio))); setDays(-1); };
   const idxAt = (clientX: number) => { const r = svgRef.current!.getBoundingClientRect(); const px = ((clientX - r.left) / r.width) * W; return Math.max(a, Math.min(b, Math.round(a + ((px - L) / (W - L - R)) * (b - a)))); };
   const setPeriod = (d: number) => { setDays(d); setView([startFor(d), N - 1]); };
+  resetRef.current = () => setPeriod(0);
 
   // mouse: arrastar para mover, roda para zoom
   const onPD = (e: React.PointerEvent<SVGSVGElement>) => { if (e.pointerType === "touch") return; drag.current = { x: e.clientX, v: [a, b] }; (e.target as Element).setPointerCapture?.(e.pointerId); };
@@ -106,8 +132,8 @@ export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, s
         {corrWinner && <span className="font-semibold" title="Correlação (Pearson) entre a nota de cada pilar e o preço do BTC (log) dentro do período visível. Descritiva: não prova causalidade."><span className="text-muted">Maior correlação com o preço:</span> {win ? <span style={{ color: win.color }}>{win.label} ({win.r >= 0 ? "+" : "−"}{Math.abs(win.r).toFixed(2).replace(".", ",")})</span> : <span className="text-muted">indisponível</span>}</span>}
       </div>
       <div ref={full ? box : undefined} className={full ? "relative min-h-0 flex-1" : ""}>
-        <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className={`select-none bg-black ${full ? "absolute inset-0 h-full w-full" : "w-full"}`} style={{ touchAction: "none", cursor: "crosshair" }} role="img" aria-label="Gráfico das notas de tendência de 0 a 100"
-          onPointerDown={onPD} onPointerMove={onPM} onPointerUp={onPU} onPointerLeave={() => { drag.current = null; setHover(null); }} onWheel={onWheel} onTouchStart={onTS} onTouchMove={onTM} onTouchEnd={onTE} onDoubleClick={() => setPeriod(0)}>
+        <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className={`select-none bg-black ${full ? "absolute inset-0 h-full w-full" : "w-full"}`} style={{ touchAction: "none", cursor: "crosshair", WebkitUserSelect: "none", WebkitTouchCallout: "none" } as React.CSSProperties} role="img" aria-label="Gráfico das notas de tendência de 0 a 100"
+          onPointerDown={onPD} onPointerMove={onPM} onPointerUp={onPU} onPointerLeave={(e) => { if (e.pointerType === "touch") return; drag.current = null; setHover(null); }} onWheel={onWheel} onTouchStart={onTS} onTouchMove={onTM} onTouchEnd={onTE} onDoubleClick={() => setPeriod(0)}>
           <rect x="0" y="0" width={W} height={H} fill="#000" />
           {BANDS.map(([lo, hi, c]) => <rect key={lo} x={L} y={y(hi)} width={W - L - R} height={y(lo) - y(hi)} fill={c} />)}
           {ticks.map((t) => <g key={t}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke={t === 50 ? "rgba(248,250,252,0.4)" : "rgba(148,163,184,0.15)"} strokeDasharray={t === 50 ? "4 3" : undefined} /><text x={L - 4} y={y(t) + 3} textAnchor="end" fontSize="9" fill="#94a3b8">{t}</text></g>)}
