@@ -35,7 +35,7 @@ export function netLiquidity(walcl: Obs[], tga: Obs[], rrp: Obs[]): Obs[] {
   return out;
 }
 
-const fred = async (id: string) => {
+export const fredSeries = async (id: string) => {
   const res = await fetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}`, { headers: { "user-agent": "Mozilla/5.0 (compatible; NizaInvest/1.0)" }, signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`HTTP ${res.status} no FRED (${id})`);
   return parseFredCsv(await res.text());
@@ -44,7 +44,7 @@ const fred = async (id: string) => {
 /** S&P 500 (SP500) e liquidez líquida do Fed (WALCL, WTREGEN, RRPONTSYD), fonte FRED. Cache de 6 horas. */
 export function getMacro() {
   return cached<Macro>("fred:macro:v1", 6 * 60 * 60, async () => {
-    const [spx, walcl, tga, rrp] = await Promise.all([fred("SP500"), fred("WALCL"), fred("WTREGEN"), fred("RRPONTSYD")]);
+    const [spx, walcl, tga, rrp] = await Promise.all([fredSeries("SP500"), fredSeries("WALCL"), fredSeries("WTREGEN"), fredSeries("RRPONTSYD")]);
     return { spx, netLiq: netLiquidity(walcl, tga, rrp) };
   });
 }

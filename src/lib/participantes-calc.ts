@@ -1,3 +1,4 @@
+import { rollingPercentile } from "./derivativos-calc";
 import type { Series } from "./onchain-calc";
 import { alignSeries } from "./onchain-calc";
 import { usdMi } from "./fmt-usd";
@@ -54,7 +55,7 @@ export function cohortTable(cohorts: Cohort[], supply: Series | null): CohortRow
 export interface FlowInput {
   start: number; n: number; dates: string[];
   bands: Record<string, Series>; thresholds: { name: string; btc: number }[];
-  supply: Series | null; exchange: Series | null; stable: Map<number, number> | null;
+  supply: Series | null; exchange: Series | null; stable: Map<number, number> | null; price?: Series | null;
   bgBands?: Record<string, Series> | null;
 }
 const pct = (x: number) => `${x > 0 ? "+" : ""}${nf(1)(x * 100)}%`;
@@ -87,6 +88,12 @@ export function flowPillar(inp: FlowInput): { pillar: Pillar; trava: boolean; co
   const stable = inp.stable ? alignSeries(inp.stable, inp.start, n) : null;
   sigVar("stable30", "Oferta de stablecoins: variação em 30 dias", G3, 1, "+4% ou mais = +1 (capital novo esperando para comprar); −4% = −1", stable, 30, 0.04);
   sigVar("stable90", "Oferta de stablecoins: variação em 90 dias", G3, 0.5, "+8% ou mais = +1; −8% = −1", stable, 90, 0.08);
+  // SSR (stablecoin supply ratio): valor de mercado do BTC ÷ oferta de stablecoins. SSR baixo = muito "pólvora seca" frente ao tamanho do Bitcoin.
+  if (stable && inp.supply && inp.price) {
+    const ssr: Series = inp.price.map((p, i) => { const sp = inp.supply?.[i], st = stable[i]; return p !== null && p !== undefined && sp !== null && sp !== undefined && st !== null && st > 0 ? (p * sp) / st : null; });
+    const sig = rollingPercentile(ssr, 1825).map((q) => (q === null ? null : (50 - q) / 50));
+    defs.push(vs("ssr", "SSR: valor de mercado do Bitcoin ÷ oferta de stablecoins (percentil em 5 anos)", G3, 0.5, "SSR baixo frente ao próprio histórico = muito capital esperando (favorável); alto = pouco (desfavorável)", ssr, sig, (x) => nf(1)(x)));
+  }
   const notEv = [
     { label: "Nomes de corretoras, baleias e fundos on-chain", why: "identificar carteiras por nome exige base de endereços rotulados paga (Glassnode, Arkham, CryptoQuant); as faixas de saldo mostram o comportamento por tamanho, não a identidade" },
     { label: "Faixa de baleias inclui corretoras, custodiantes de ETFs e tesourarias", why: "carteiras com 1.000 BTC ou mais misturam todos esses grupos; por isso a leitura vem acompanhada do saldo nas corretoras e do fluxo dos ETFs (pilar ETFs)" },
