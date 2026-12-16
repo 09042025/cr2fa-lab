@@ -203,10 +203,10 @@ export default async function TendenciaPage() {
   const head = (
     <>
       <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-soft">NIZA INVEST RESEARCH</p>
-      <PageTitle title="Tendência Consolidada" subtitle="Quatro diagnósticos do Bitcoin em uma só leitura: on-chain, análise técnica, ETFs e quem está comprando e vendendo (ao vivo). Cada um mostra as variáveis avaliadas; no fim, a síntese." />
+      <PageTitle title="Bitcoin Intelligence" subtitle="Seis diagnósticos do Bitcoin em uma só leitura: on-chain, análise técnica, ETFs, participantes, derivativos e liquidez/macro. Cada um mostra as variáveis avaliadas; no fim, a síntese." />
     </>
   );
-  if (!isPro) return <>{head}<Locked feature="Tendência Consolidada" text="Síntese on-chain + análise técnica + ETFs + participantes + derivativos + macro, com gráficos e todas as variáveis avaliadas, no plano Premium." /></>;
+  if (!isPro) return <>{head}<Locked feature="Bitcoin Intelligence" text="Síntese on-chain + análise técnica + ETFs + participantes + derivativos + macro, com gráficos e todas as variáveis avaliadas, no plano Premium." /></>;
 
   const t = await loadTendencia();
   if (!t.data) return <>{head}<DataStatus result={t} source="Coin Metrics e Farside" /><p className="card p-4 text-sm text-muted">Sem dados suficientes agora. Nada é simulado: assim que as fontes responderem, a página volta sozinha.</p></>;
@@ -280,7 +280,7 @@ export default async function TendenciaPage() {
         <div className="mt-4">
           <h3 className="mb-1 text-sm font-semibold">Os seis pilares e a síntese desde o início dos ETFs</h3>
           <TrendChart dates={f.dates} price={f.price} defaultDays={0} smoothWin={7} thin lines={[
-            { id: "total", label: "Tendência Consolidada", color: "#f8fafc", values: f.series.total, width: 2.6 },
+            { id: "total", label: "Bitcoin Intelligence", color: "#f8fafc", values: f.series.total, width: 2.6 },
             { id: "chain", label: "On-chain", color: "#38bdf8", values: f.series.chain, width: 1.6 },
             { id: "ta", label: "Análise técnica", color: "#a78bfa", values: f.series.ta },
             { id: "etf", label: "ETFs", color: "#22c55e", values: f.series.etf },
