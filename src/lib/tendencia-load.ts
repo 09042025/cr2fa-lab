@@ -148,6 +148,13 @@ async function build(): Promise<TendenciaOut> {
   const dailyFrom = "2018-01-01";
   const mk = (p: Pillar | null, id: PillarId, t: string): PillarOut => (p ? out(p, downsample(p, price, start, dailyFrom, 3)) : noChain(id, t));
   const etfOut: PillarOut = etf ? out(etf, { dates: etf.history.dates, score: etf.history.score.map(r1), price: etf.history.dates.map((d) => { const idx = Math.floor(Date.parse(`${d}T00:00:00Z`) / 86400000) - start; return idx >= 0 && idx < price.length ? price[idx] : null; }) }) : noChain("etf", "ETFs");
+  // gráfico: dia a dia desde 2018 e a cada 3 dias antes disso (mantém o último ponto), para a página não ficar pesada
+  {
+    const keep = final.dates.map((d, i) => d >= dailyFrom || i % 3 === 0 || i === final.dates.length - 1);
+    const pick = <T,>(a: T[]) => a.filter((_, i) => keep[i]);
+    final.dates = pick(final.dates); final.price = pick(final.price);
+    final.series = { chain: pick(final.series.chain), ta: pick(final.series.ta), etf: pick(final.series.etf), flow: pick(final.series.flow), deriv: pick(final.series.deriv), macro: pick(final.series.macro), total: pick(final.series.total) };
+  }
   final.series = { chain: final.series.chain.map(r1), ta: final.series.ta.map(r1), etf: final.series.etf.map(r1), flow: final.series.flow.map(r1), deriv: final.series.deriv.map(r1), macro: final.series.macro.map(r1), total: final.series.total.map(r1) };
   return {
     version: TENDENCIA_VERSION, builtAt: Math.floor(Date.now() / 1000),
@@ -159,5 +166,5 @@ async function build(): Promise<TendenciaOut> {
 
 /** Cache de 30 minutos: o cálculo percorre todo o histórico on-chain e dos ETFs. */
 export function loadTendencia(): Promise<Cached<TendenciaOut>> {
-  return cached<TendenciaOut>("tendencia:v11", 30 * 60, build);
+  return cached<TendenciaOut>("tendencia:v12", 30 * 60, build);
 }
