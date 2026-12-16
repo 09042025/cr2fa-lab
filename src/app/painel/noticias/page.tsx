@@ -22,6 +22,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
     <>
       <PageTitle title="Notícias" subtitle="As principais notícias do dia sobre economia e investimentos, por tema. Ao clicar, você lê a matéria completa no site da fonte." />
       <NewsTabs active={topic.id} />
+      {topic.hub && (
+        <p className="mb-3 text-sm text-muted">
+          Atualizações sobre a ameaça quântica ao Bitcoin e as propostas de defesa (como o BIP-360): notícias, o repositório de BIPs no GitHub e o fórum Delving Bitcoin, atualizados a cada 15 minutos. Biblioteca completa, com o monitor de propostas e vídeos:{" "}
+          <a href={topic.hub.url} target="_blank" rel="noopener noreferrer" className="text-gold-soft underline">{topic.hub.label} ↗</a>
+        </p>
+      )}
       <DataStatus result={res} source="portais de notícias (RSS)" />
       {res.data && items.length === 0 && <p className="card p-6 text-sm text-muted">Nenhuma notícia deste tema agora. Tente novamente mais tarde.</p>}
       <ul className="grid gap-3 lg:grid-cols-2">

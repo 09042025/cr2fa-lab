@@ -3,7 +3,10 @@ import { cached } from "./market";
 export interface NewsItem { title: string; url: string; source: string; at: number; summary: string }
 
 export interface Feed { url: string; source: string; /** Só aceita itens cujo título/resumo casem com este filtro. */ only?: RegExp }
-export interface Topic { id: string; label: string; feeds: Feed[] }
+export interface Topic { id: string; label: string; feeds: Feed[]; /** Link de apoio mostrado no topo da aba. */ hub?: { label: string; url: string } }
+
+/** Assuntos de criptografia pós-quântica no Bitcoin (BIP-360/P2QRH/P2MR, assinaturas ML-DSA/SLH-DSA/SPHINCS+ etc.). */
+const QUANTUM = /qu[âa]ntic|quantum|bip.?36\d|p2qrh|p2mr|sphincs|ml-dsa|slh-dsa|dilithium|lamport/i;
 
 const gnews = (q: string, source = "Google Notícias"): Feed => ({ url: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`, source });
 
@@ -16,6 +19,18 @@ export const TOPICS: Topic[] = [
     { url: "https://livecoins.com.br/feed/", source: "Livecoins" },
     { url: "https://br.cointelegraph.com/rss", source: "Cointelegraph Brasil" },
     gnews("bitcoin OR criptomoedas when:2d"),
+  ] },
+  { id: "pos-quantica", label: "Cripto pós-quântica", hub: { label: "Biblioteca Pós-Quântica (bitcoin.com.br)", url: "https://bitcoin.com.br/pos-quantico" }, feeds: [
+    gnews("bitcoin quântico OR \"pós-quântico\" OR \"pós-quântica\" OR \"computação quântica\" bitcoin when:14d", "Google Notícias (BTC quântico)"),
+    gnews("site:news.bitcoin.com quântico OR pós-quântico when:30d", "Bitcoin News"),
+    gnewsEn("bitcoin quantum OR \"post-quantum\" OR BIP-360 when:7d", "Google News (BTC quantum)"),
+    { url: "https://livecoins.com.br/feed/", source: "Livecoins", only: QUANTUM },
+    { url: "https://portaldobitcoin.uol.com.br/feed/", source: "Portal do Bitcoin", only: QUANTUM },
+    { url: "https://br.cointelegraph.com/rss", source: "Cointelegraph Brasil", only: QUANTUM },
+    { url: "https://cointelegraph.com/rss", source: "Cointelegraph", only: QUANTUM },
+    { url: "https://decrypt.co/feed", source: "Decrypt", only: QUANTUM },
+    { url: "https://github.com/bitcoin/bips/commits/master.atom", source: "GitHub · bitcoin/bips", only: QUANTUM },
+    { url: "https://delvingbitcoin.org/latest.rss", source: "Delving Bitcoin", only: QUANTUM },
   ] },
   { id: "acoes", label: "Ações", feeds: [
     { url: "https://www.infomoney.com.br/mercados/feed/", source: "InfoMoney" },
