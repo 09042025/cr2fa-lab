@@ -6,11 +6,11 @@ export interface Feed { url: string; source: string; /** Só aceita itens cujo t
 export interface Topic { id: string; label: string; feeds: Feed[]; /** Link de apoio mostrado no topo da aba. */ hub?: { label: string; url: string } }
 
 /** Assuntos de criptografia pós-quântica no Bitcoin (BIP-360/P2QRH/P2MR, assinaturas ML-DSA/SLH-DSA/SPHINCS+ etc.). */
-const QUANTUM = /qu[âa]ntic|quantum|bip.?36\d|p2qrh|p2mr|sphincs|ml-dsa|slh-dsa|dilithium|lamport/i;
+export const QUANTUM = /qu[âa]ntic|quantum|bip.?36\d|p2qrh|p2mr|sphincs|ml-dsa|slh-dsa|dilithium|lamport/i;
 
-const gnews = (q: string, source = "Google Notícias"): Feed => ({ url: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`, source });
+export const gnews = (q: string, source = "Google Notícias"): Feed => ({ url: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`, source });
 
-const gnewsEn = (q: string, source = "Google News (EN)"): Feed => ({ url: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`, source });
+export const gnewsEn = (q: string, source = "Google News (EN)"): Feed => ({ url: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`, source });
 
 /** Temas da aba Notícias. Cada tema junta alguns feeds RSS; se um sair do ar, os outros continuam. */
 export const TOPICS: Topic[] = [
@@ -163,7 +163,7 @@ export function mergeNews(lists: { feed: Feed; items: NewsItem[] }[], limit = 40
   return out.slice(0, limit);
 }
 
-async function fetchFeed(f: Feed): Promise<NewsItem[]> {
+export async function fetchFeed(f: Feed): Promise<NewsItem[]> {
   const res = await fetch(f.url, { headers: { "user-agent": "Mozilla/5.0 (compatible; NizaInvest/1.0)", accept: "application/rss+xml, application/xml, text/xml" }, signal: AbortSignal.timeout(8000), redirect: "follow" });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return parseFeed(await res.text(), f.source);
