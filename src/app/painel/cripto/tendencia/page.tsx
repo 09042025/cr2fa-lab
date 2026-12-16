@@ -86,9 +86,12 @@ function WhoIsWho({ x }: { x: FlowExtra }) {
           <div className="space-y-1.5">
             {x.sold.rows.map((r) => (
               <details key={r.id} className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-xs">
-                <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
-                  <span className="font-medium text-white">{r.label}</span>
-                  <span className={r.btc === null ? "text-muted" : r.btc > 0 ? "text-up" : "text-down"}>{r.btc === null ? "indisponível" : `${r.btc > 0 ? "+" : "−"}${nb(Math.abs(r.btc))} BTC`}{r.usdMi !== null ? ` · ${usdMi(r.usdMi, true)}` : ""}</span>
+                <summary className="cursor-pointer">
+                  <span className="block font-medium text-white">{r.label}</span>
+                  <span className={`mt-1 grid grid-cols-2 gap-x-3 ${r.btc === null ? "text-muted" : r.btc > 0 ? "text-up" : "text-down"}`}>
+                    <span className="text-left">{r.btc === null ? "indisponível" : `${r.btc > 0 ? "+" : "−"}${nb(Math.abs(r.btc))} BTC`}</span>
+                    <span className="text-right">{r.usdMi !== null ? usdMi(r.usdMi, true) : "—"}</span>
+                  </span>
                 </summary>
                 <div className="mt-2 space-y-1.5 text-muted">
                   <p><b className="text-white">Quem são:</b> {r.who}</p>
@@ -111,7 +114,7 @@ function WhoIsWho({ x }: { x: FlowExtra }) {
       <h3 className="mb-1 mt-4 text-sm font-semibold">Quem tem os bitcoins (por faixa de saldo)</h3>
       {x.cohorts.length === 0 ? <p className="text-xs text-muted">Faixas de saldo indisponíveis agora (a fonte não respondeu ou não oferece a métrica no plano gratuito).</p> : (
         <DataGrid mCols={2} template="minmax(0,1.2fr) minmax(0,1.6fr) minmax(0,1.2fr) minmax(0,1fr) minmax(0,0.9fr) minmax(0,0.9fr)"
-          cols={[{ label: "Grupo" }, { label: "Faixa" }, { label: "BTC" }, { label: "% do supply" }, { label: "30 dias" }, { label: "90 dias" }]}
+          cols={[{ label: "Grupo" }, { label: "Faixa", wide: true }, { label: "BTC" }, { label: "% do supply" }, { label: "30 dias" }, { label: "90 dias" }]}
           rows={x.cohorts.map((c): GridRow => ({ key: c.id, cells: [c.label, c.range, c.btc === null ? "indisponível" : nb(c.btc), c.pctSupply === null ? "indisponível" : `${nb(c.pctSupply * 100, 1)}%`, pc(c.ch30), pc(c.ch90)], tone: ["", "", "", "", chTone(c.ch30), chTone(c.ch90)] }))} />
       )}
       <p className="mt-1 text-[11px] text-muted">Saldo no endereço, não identidade: a faixa de baleias inclui corretoras, custodiantes de ETFs e tesourarias. Saldo nas corretoras: <b>{x.exchangeBtc === null ? "indisponível" : `${nb(x.exchangeBtc)} BTC`}</b> · Stablecoins em circulação: <b>{usdBi(x.stableUsd)}</b>{x.dominance !== null && <> · Dominância do BTC: <b>{nb(x.dominance, 1)}%</b></>}.</p>
