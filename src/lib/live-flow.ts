@@ -86,11 +86,11 @@ export function blendFlow(structural: number | null, live: number | null, liveSh
   return structural ?? live;
 }
 
-export interface ServerScores { chain: number | null; ta: number | null; etf: number | null; flowStructural: number | null }
+export interface ServerScores { chain: number | null; ta: number | null; etf: number | null; flowStructural: number | null; deriv?: number | null }
 export function liveFinal(s: ServerScores, liveScoreValue: number | null) {
   const flow = blendFlow(s.flowStructural, liveScoreValue);
   let w = 0, t = 0;
-  for (const [x, wt] of [[s.chain, PILLAR_WEIGHTS.chain], [s.ta, PILLAR_WEIGHTS.ta], [s.etf, PILLAR_WEIGHTS.etf], [flow, PILLAR_WEIGHTS.flow]] as [number | null, number][]) if (x !== null) { w += wt; t += wt * x; }
+  for (const [x, wt] of [[s.chain, PILLAR_WEIGHTS.chain], [s.ta, PILLAR_WEIGHTS.ta], [s.etf, PILLAR_WEIGHTS.etf], [flow, PILLAR_WEIGHTS.flow], [s.deriv ?? null, PILLAR_WEIGHTS.deriv]] as [number | null, number][]) if (x !== null) { w += wt; t += wt * x; }
   const score = w >= 0.5 ? t / w : null;
   return { flow, score, band: score === null ? null : bandOf(score) };
 }

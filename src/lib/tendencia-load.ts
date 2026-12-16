@@ -5,16 +5,23 @@ import { loadEcci } from "./ecci";
 import { issuerOf } from "./ecci-calc";
 import { getBgBands, getCmFlow, getStable, getTreasuries, getDominance, type TreasuryData } from "./participantes";
 import { flowPillar, whoSold, type CohortRow, type WhoSold } from "./participantes-calc";
+import { getDerivNow, getFundingDaily, getDvolDaily, saveDerivDay, loadDerivHist } from "./derivativos";
+import { derivPillar, type DerivMetrics } from "./derivativos-calc";
+import { futuresEnabled, getLiquidations } from "./futures";
+import { getCot } from "./cftc";
+import { cmeHedge } from "./ecci-ext";
 import { chainPillar, taPillar, etfPillar, consolidate, unavailablePillar, TENDENCIA_VERSION, type Pillar, type Consolidated, type PillarId } from "./tendencia";
 
 export interface ChartData { dates: string[]; score: (number | null)[]; price: (number | null)[] }
 export interface PillarOut extends Omit<Pillar, "history"> { chart: ChartData }
 export interface FlowExtra { cohorts: CohortRow[]; exchangeBtc: number | null; stableUsd: number | null; treasuries: TreasuryData | null; dominance: number | null; sources: string[]; missing: string[]; diag: string[]; sold: WhoSold | null; trava: boolean }
+export interface DerivExtra { now: DerivMetrics | null; sources: string[]; diag: string[]; histDays: number }
 export interface TendenciaOut {
   version: string; builtAt: number;
   pillars: Record<PillarId, PillarOut>;
   final: Consolidated;
   flowExtra: FlowExtra | null;
+  derivExtra: DerivExtra | null;
   sources: { chain: string | null; holders: string | null; etf: string | null };
 }
 
@@ -83,23 +90,45 @@ async function build(): Promise<TendenciaOut> {
     console.error("[tendencia] pilar 4 falhou", e instanceof Error ? e.message : e);
     flow = null; flowExtra = { cohorts: [], exchangeBtc: null, stableUsd: null, treasuries: null, dominance: null, sources: [], missing: [], sold: null, trava: false, diag: [`Erro ao montar o pilar: ${e instanceof Error ? e.message : "desconhecido"}`] };
   }
+  // 5º pilar: derivativos (Deribit). Também isolado: se falhar, a síntese segue com os outros.
+  let deriv: Pillar | null = null, derivExtra: DerivExtra | null = null;
+  if (chain) try {
+    const [nowR, fundR, dvolR] = await Promise.all([getDerivNow(), getFundingDaily(), getDvolDaily()]);
+    const diag: string[] = [];
+    if (!nowR.data) diag.push(`Deribit (futuros e opções): sem resposta${nowR.error ? ` — ${nowR.error}` : ""}.`);
+    if (!fundR.data) diag.push(`Deribit (histórico de financiamento): sem resposta${fundR.error ? ` — ${fundR.error}` : ""}.`);
+    if (!dvolR.data) diag.push(`Deribit (DVOL): sem resposta${dvolR.error ? ` — ${dvolR.error}` : ""}.`);
+    if (nowR.data) { try { saveDerivDay(Math.floor(nowR.data.at / 86400000), nowR.data); } catch (e) { console.error("[deriv] não guardei o dia", e instanceof Error ? e.message : e); } }
+    const hist = loadDerivHist();
+    let liq: { longUsd: number; shortUsd: number } | null = null;
+    if (futuresEnabled()) try { const l = await getLiquidations("BTC", "1hour"); const pts = (l.data ?? []).slice(-24); if (pts.length) liq = { longUsd: pts.reduce((a, p) => a + p.longUsd, 0), shortUsd: pts.reduce((a, p) => a + p.shortUsd, 0) }; } catch { /* informativo */ }
+    let cme: { score: number | null; value: string } | null = null;
+    try { const c = cmeHedge((await getCot()).data); if (c) cme = { score: c.score, value: c.value }; } catch { /* informativo */ }
+    if (nowR.data || hist.size) {
+      deriv = derivPillar({ start: b0.start, n: b0.n, dates: chain.history.dates, hist, fundingDaily: fundR.data ?? [], dvolDaily: dvolR.data ?? [], price, liq, cme });
+    }
+    derivExtra = { now: nowR.data, sources: nowR.data || dvolR.data ? ["Deribit", ...(liq ? ["Coinalyze"] : []), ...(cme ? ["CFTC"] : [])] : [], diag, histDays: hist.size };
+  } catch (e) {
+    console.error("[tendencia] pilar 5 falhou", e instanceof Error ? e.message : e);
+    deriv = null; derivExtra = { now: null, sources: [], histDays: 0, diag: [`Erro ao montar o pilar: ${e instanceof Error ? e.message : "desconhecido"}`] };
+  }
   const etf = ecci.ready ? etfPillar(ecci.days, ecci.funds) : null;
   if (!chain && !etf) throw new Error("sem dados on-chain nem de ETFs");
-  const final = consolidate(chain, ta, etf, start, price, flow);
+  const final = consolidate(chain, ta, etf, start, price, flow, deriv);
   const noChain = (id: PillarId, t: string) => out(unavailablePillar(id, t, "Fonte de dados indisponível agora."), { dates: [], score: [], price: [] });
   const dailyFrom = "2018-01-01";
   const mk = (p: Pillar | null, id: PillarId, t: string): PillarOut => (p ? out(p, downsample(p, price, start, dailyFrom, 3)) : noChain(id, t));
   const etfOut: PillarOut = etf ? out(etf, { dates: etf.history.dates, score: etf.history.score.map(r1), price: etf.history.dates.map((d) => { const idx = Math.floor(Date.parse(`${d}T00:00:00Z`) / 86400000) - start; return idx >= 0 && idx < price.length ? price[idx] : null; }) }) : noChain("etf", "ETFs");
-  final.series = { chain: final.series.chain.map(r1), ta: final.series.ta.map(r1), etf: final.series.etf.map(r1), flow: final.series.flow.map(r1), total: final.series.total.map(r1) };
+  final.series = { chain: final.series.chain.map(r1), ta: final.series.ta.map(r1), etf: final.series.etf.map(r1), flow: final.series.flow.map(r1), deriv: final.series.deriv.map(r1), total: final.series.total.map(r1) };
   return {
     version: TENDENCIA_VERSION, builtAt: Math.floor(Date.now() / 1000),
-    pillars: { chain: mk(chain, "chain", "On-chain"), ta: mk(ta, "ta", "Análise técnica"), etf: etfOut, flow: mk(flow, "flow", "Participantes e rotação de capital") },
-    final, flowExtra,
+    pillars: { chain: mk(chain, "chain", "On-chain"), ta: mk(ta, "ta", "Análise técnica"), etf: etfOut, flow: mk(flow, "flow", "Participantes e rotação de capital"), deriv: mk(deriv, "deriv", "Derivativos: futuros e opções") },
+    final, flowExtra, derivExtra,
     sources: { chain: chainRaw.data ? "Coin Metrics" : null, holders: holders.sth.data && holders.lth.data ? "BGeometrics" : null, etf: ecci.ready ? "Farside Investors" : null },
   };
 }
 
 /** Cache de 30 minutos: o cálculo percorre todo o histórico on-chain e dos ETFs. */
 export function loadTendencia(): Promise<Cached<TendenciaOut>> {
-  return cached<TendenciaOut>("tendencia:v7", 30 * 60, build);
+  return cached<TendenciaOut>("tendencia:v8", 30 * 60, build);
 }

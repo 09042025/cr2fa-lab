@@ -39,8 +39,10 @@ test("conclusão ao vivo renormaliza os pesos e mistura 70/30", () => {
   assert.equal(blendFlow(null, 20), 20);
   assert.equal(blendFlow(null, null), null);
   const r = liveFinal({ chain: 60, ta: 40, etf: 50, flowStructural: null }, null);
-  assert.equal(r.flow, null); assert.ok(Math.abs((r.score as number) - (0.3 * 60 + 0.25 * 40 + 0.25 * 50) / 0.8) < 1e-9);
+  assert.equal(r.flow, null); assert.ok(Math.abs((r.score as number) - (0.25 * 60 + 0.2 * 40 + 0.2 * 50) / 0.65) < 1e-9);
   assert.equal(liveFinal({ chain: null, ta: null, etf: 50, flowStructural: null }, null).score, null);
+  const d = liveFinal({ chain: 60, ta: 40, etf: 50, flowStructural: null, deriv: 20 }, null); // o 5º pilar entra na conta com peso 15%
+  assert.ok(Math.abs((d.score as number) - (0.25 * 60 + 0.2 * 40 + 0.2 * 50 + 0.15 * 20) / 0.8) < 1e-9);
 });
 test("pilar 4: baleias acumulando e corretoras esvaziando dão nota alta; sem corretoras reduz confiança", () => {
   const n = 200, start = 0, dates = Array.from({ length: n }, (_, i) => new Date(i * 86400000).toISOString().slice(0, 10));
