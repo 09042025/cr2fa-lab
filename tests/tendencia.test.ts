@@ -111,3 +111,16 @@ test("consolidação cobre todo o histórico on-chain; ETF só entra quando exis
   const so2 = consolidate(mk("chain", 80, 0), mk("ta", 60, 0), null, st, null);
   assert.equal(so2.series.total[0], null);                   // só 35% do peso: sem síntese
 });
+
+import { pearson, corrWinner as cw } from "../src/lib/trend-corr";
+test("vencedor de correlação muda conforme a janela", () => {
+  const n = 200, price = Array.from({ length: n }, (_, i) => Math.exp(i < 100 ? i / 50 : 2 - (i - 100) / 50));
+  const lp = price.map((p) => Math.log(p));
+  const a = lp.map((x) => 50 + 10 * x);                       // acompanha o preço o tempo todo
+  const b = lp.map((x, i) => (i < 100 ? 50 - 10 * x : 50 + 10 * x + 3 * Math.sin(i))); // contrário na 1ª metade
+  const lines = [{ id: "a", label: "A", color: "#fff", values: a }, { id: "b", label: "B", color: "#000", values: b }];
+  assert.equal(cw(lines, price, 0, n - 1)?.id, "a");
+  assert.ok((cw(lines, price, 0, 99)?.r as number) > 0.99);
+  assert.equal(cw(lines, price, 150, 160), null);             // poucos pontos: indisponível
+  assert.ok((pearson(a, lp, 0, n - 1) as number) > 0.999);
+});
