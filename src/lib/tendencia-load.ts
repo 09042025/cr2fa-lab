@@ -151,7 +151,7 @@ async function build(): Promise<TendenciaOut> {
   final.series = { chain: final.series.chain.map(r1), ta: final.series.ta.map(r1), etf: final.series.etf.map(r1), flow: final.series.flow.map(r1), deriv: final.series.deriv.map(r1), macro: final.series.macro.map(r1), total: final.series.total.map(r1) };
   return {
     version: TENDENCIA_VERSION, builtAt: Math.floor(Date.now() / 1000),
-    pillars: { chain: mk(chain, "chain", "On-chain"), ta: mk(ta, "ta", "Análise técnica"), etf: etfOut, flow: mk(flow, "flow", "Participantes e rotação de capital"), deriv: mk(deriv, "deriv", "Derivativos: futuros e opções"), macro: mk(macro, "macro", "Liquidez, macro e estabilidade") },
+    pillars: { chain: mk(chain, "chain", "On-chain"), ta: mk(ta, "ta", "Análise técnica"), etf: etfOut, flow: mk(flow, "flow", "Rotação de capital"), deriv: mk(deriv, "deriv", "Derivativos: futuros e opções"), macro: mk(macro, "macro", "Liquidez, macro e estabilidade") },
     final, flowExtra, derivExtra, macroExtra,
     sources: { chain: chainRaw.data ? "Coin Metrics" : null, holders: holders.sth.data && holders.lth.data ? "BGeometrics" : null, etf: ecci.ready ? "Farside Investors" : null },
   };
