@@ -36,6 +36,8 @@ export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, s
   const box = useRef<HTMLDivElement>(null), svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ x: number; v: [number, number] } | null>(null);
   const pinch = useRef<{ d: number; v: [number, number]; c: number } | null>(null);
+  // 1 dedo: arrastar rápido para os lados move o gráfico; segurar parado e deslizar mostra os valores (cursor)
+  const tpan = useRef<{ x: number; t: number; v: [number, number]; mode: "wait" | "pan" | "cursor" } | null>(null);
   const lines = useMemo(() => (smooth && smoothWin > 1 ? rawLines.map((l) => ({ ...l, values: ema(l.values, smoothWin) })) : rawLines), [rawLines, smooth, smoothWin]);
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 640, h: 300 });
   useEffect(() => {
@@ -62,12 +64,12 @@ export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, s
       stop(e);
       if (e.touches.length === 1) { const t = Date.now(); if (t - lastTap.current < 300) resetRef.current(); lastTap.current = t; }
     };
-    const end = (e: TouchEvent) => { stop(e); if (e.touches.length < 2) pinch.current = null; };
+    const end = (e: TouchEvent) => { stop(e); if (e.touches.length < 2) pinch.current = null; if (e.touches.length === 0) tpan.current = null; };
     const gest = (e: Event) => stop(e); // Safari/iOS: impede o zoom da página inteira
     el.addEventListener("touchstart", start, { passive: false });
     el.addEventListener("touchmove", stop, { passive: false });
     el.addEventListener("touchend", end, { passive: false });
-    el.addEventListener("touchcancel", () => { pinch.current = null; });
+    el.addEventListener("touchcancel", () => { pinch.current = null; tpan.current = null; });
     for (const g of ["gesturestart", "gesturechange", "gestureend"]) el.addEventListener(g, gest, { passive: false } as AddEventListenerOptions);
     return () => {
       el.removeEventListener("touchstart", start); el.removeEventListener("touchmove", stop); el.removeEventListener("touchend", end);
@@ -103,14 +105,22 @@ export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, s
   };
   const onPU = () => { drag.current = null; };
   const onWheel = (e: React.WheelEvent<SVGSVGElement>) => { zoom(e.deltaY > 0 ? 1.2 : 0.8, idxAt(e.clientX)); };
-  // toque: 1 dedo move o cursor; 2 dedos fazem pinça (zoom) e arrastam
+  // toque: 1 dedo arrasta (move o gráfico) ou, se segurar antes, mostra os valores; 2 dedos fazem pinça (zoom)
   const td = (t: React.TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-  const onTS = (e: React.TouchEvent) => { if (e.touches.length === 2) { pinch.current = { d: td(e.touches), v: [a, b], c: idxAt((e.touches[0].clientX + e.touches[1].clientX) / 2) }; } else if (e.touches.length === 1) setHover(idxAt(e.touches[0].clientX)); };
+  const onTS = (e: React.TouchEvent) => { if (e.touches.length === 2) { pinch.current = { d: td(e.touches), v: [a, b], c: idxAt((e.touches[0].clientX + e.touches[1].clientX) / 2) }; tpan.current = null; } else if (e.touches.length === 1) { tpan.current = { x: e.touches[0].clientX, t: Date.now(), v: [a, b], mode: "wait" }; setHover(idxAt(e.touches[0].clientX)); } };
   const onTM = (e: React.TouchEvent) => {
     if (e.touches.length === 2 && pinch.current) { const f = pinch.current.d / Math.max(1, td(e.touches)); const [s0, e0] = pinch.current.v; const c = pinch.current.c, ratio = (c - s0) / (e0 - s0), span = (e0 - s0) * f; setView(clampView(c - span * ratio, c + span * (1 - ratio))); setDays(-1); }
-    else if (e.touches.length === 1) setHover(idxAt(e.touches[0].clientX));
+    else if (e.touches.length === 1) {
+      const tp = tpan.current, x = e.touches[0].clientX;
+      if (!tp) { setHover(idxAt(x)); return; }
+      if (tp.mode === "wait") tp.mode = Math.abs(x - tp.x) > 8 && Date.now() - tp.t < 350 ? "pan" : Date.now() - tp.t >= 350 ? "cursor" : "wait";
+      if (tp.mode === "pan") {
+        const r = svgRef.current!.getBoundingClientRect(); const per = (tp.v[1] - tp.v[0]) / (r.width * ((W - L - R) / W));
+        const dx = (x - tp.x) * per; setHover(null); setView(clampView(tp.v[0] - dx, tp.v[1] - dx)); setDays(-1);
+      } else setHover(idxAt(x));
+    }
   };
-  const onTE = (e: React.TouchEvent) => { if (e.touches.length < 2) pinch.current = null; };
+  const onTE = (e: React.TouchEvent) => { if (e.touches.length < 2) pinch.current = null; if (e.touches.length === 0) tpan.current = null; };
 
   const hv = hover ?? b;
   const pHv = pr[hv] ?? null;
