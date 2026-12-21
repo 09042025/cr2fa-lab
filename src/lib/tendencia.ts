@@ -89,7 +89,7 @@ export interface VarDef {
   id: string; label: string; group: string; weight: number; rule: string;
   raw: Series | null; sig: Series | null; fmt: (v: number) => string; note?: string;
 }
-export interface VarRow { id: string; label: string; group: string; weight: number; rule: string; value: string | null; prev7?: string | null; prev30?: string | null; signal: number | null; available: boolean; note?: string }
+export interface VarRow { id: string; label: string; group: string; weight: number; rule: string; value: string | null; prev1?: string | null; prev7?: string | null; prev30?: string | null; num?: number | null; num1?: number | null; sig1?: number | null; signal: number | null; available: boolean; note?: string }
 export interface Pillar {
   id: PillarId; title: string; available: boolean; reason?: string;
   score: number | null; band: string | null; confidence: number | null; lastDate: string | null;
@@ -121,18 +121,19 @@ export function pillarFrom(id: PillarId, title: string, defs: VarDef[], dates: s
   // última data com cobertura mínima
   let last = n - 1; while (last >= 0 && (sig[last] === null || (coverage[last] ?? 0) < minCoverage)) last--;
   const score: Series = sig.map((s, i) => (s === null || (coverage[i] ?? 0) < minCoverage ? null : scoreOf(s)));
-  /** Valor da variável N dias antes da última data (pela data, não pela posição; aceita até 5 posições antes se faltar dado). */
-  const prevAt = (d: VarDef, days: number): string | null => {
+  /** Posição da variável N dias antes da última data (pela data, não pela posição; aceita até 5 posições antes se faltar dado). */
+  const idxBack = (d: VarDef, days: number): number | null => {
     if (last < 0 || !d.raw) return null;
     const target = new Date(dates[last] + "T00:00:00Z").getTime() - days * 86400000;
     if (!Number.isFinite(target)) return null;
     let i = last; while (i > 0 && new Date(dates[i] + "T00:00:00Z").getTime() > target) i--;
-    for (let k = 0; k < 6 && i - k >= 0; k++) { const x = d.raw[i - k]; if (x !== null && x !== undefined && Number.isFinite(x)) { const t = new Date(dates[i - k] + "T00:00:00Z").getTime(); return t <= target && target - t <= 6 * 86400000 ? d.fmt(x) : null; } }
+    for (let k = 0; k < 6 && i - k >= 0; k++) { const x = d.raw[i - k]; if (x !== null && x !== undefined && Number.isFinite(x)) { const t = new Date(dates[i - k] + "T00:00:00Z").getTime(); return t <= target && target - t <= 6 * 86400000 ? i - k : null; } }
     return null;
   };
+  const prevAt = (d: VarDef, days: number): string | null => { const i = idxBack(d, days); return i === null || !d.raw ? null : d.fmt(d.raw[i] as number); };
   const vars: VarRow[] = defs.map((d) => {
     const raw = last >= 0 ? d.raw?.[last] ?? null : null, sg = last >= 0 ? d.sig?.[last] ?? null : null;
-    return { id: d.id, label: d.label, group: d.group, weight: d.weight, rule: d.rule, value: raw === null ? null : d.fmt(raw), prev7: raw === null ? null : prevAt(d, 7), prev30: raw === null ? null : prevAt(d, 30), signal: sg, available: d.weight === 0 ? raw !== null : sg !== null, note: d.note };
+    return { id: d.id, label: d.label, group: d.group, weight: d.weight, rule: d.rule, value: raw === null ? null : d.fmt(raw), prev1: raw === null ? null : prevAt(d, 1), prev7: raw === null ? null : prevAt(d, 7), num: raw, num1: raw === null ? null : (() => { const i = idxBack(d, 1); return i === null ? null : (d.raw?.[i] ?? null); })(), sig1: raw === null ? null : (() => { const i = idxBack(d, 1); return i === null ? null : (d.sig?.[i] ?? null); })(), prev30: raw === null ? null : prevAt(d, 30), signal: sg, available: d.weight === 0 ? raw !== null : sg !== null, note: d.note };
   });
   return {
     id, title, available: last >= 0, reason: last >= 0 ? undefined : "Dados insuficientes para calcular.",

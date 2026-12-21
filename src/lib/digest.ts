@@ -5,7 +5,7 @@ import { getBtcSpot } from "./spot";
 import { getHourly } from "./macro";
 import { getQuantumNow } from "./quantico";
 import { mailEnabled, sendMail } from "./mail";
-import { btcDrop, dailyEmail, urgentEmail, urgentFindings, type DailyData, type Finding } from "./digest-calc";
+import { btcDrop, changesOf, dailyEmail, rotationOf, urgentEmail, urgentFindings, type DailyData, type Finding, type PillarChange } from "./digest-calc";
 
 /**
  * E-mails do NIZA HUB: resumo diário do Bitcoin Intelligence às 8h (Brasília) e alerta urgente (queda de 5% ou mais do Bitcoin em 24 h,
@@ -44,14 +44,31 @@ async function btcNow(): Promise<{ usd: number; pct24: number | null } | null> {
   } catch { return null; }
 }
 
+/** Nota anterior: o ponto anterior (data menor) da série, ignorando buracos. */
+function prevPoint(dates: string[], score: (number | null)[]): { score: number; date: string } | null {
+  let l = score.length - 1; while (l >= 0 && (score[l] === null || score[l] === undefined)) l--;
+  for (let i = l - 1; i >= 0; i--) if (score[i] !== null && score[i] !== undefined && dates[i] < dates[l]) return { score: score[i] as number, date: dates[i] };
+  return null;
+}
+const KEY_VARS: Partial<Record<string, string[]>> = { chain: ["mvrv", "mvrv_z"], ta: ["rsi_d", "rsi_w"] };
+
 export async function buildDailyData(): Promise<DailyData> {
   const t = (await loadTendencia()).data;
   if (!t) throw new Error("o Bitcoin Intelligence não carregou agora");
   const r = buildResumo(t.pillars, t.final.score, t.flowExtra?.trava ?? false);
   const q = t.quantumExtra?.now ?? null;
+  const keys = Object.keys(LABEL) as (keyof typeof t.pillars)[];
+  const pillars: PillarChange[] = keys.map((k) => {
+    const p = t.pillars[k];
+    const ok = p.available;
+    const prev = ok ? prevPoint(p.chart.dates, p.chart.score) : null;
+    const lastIdx = (() => { let l = p.chart.score.length - 1; while (l >= 0 && (p.chart.score[l] === null || p.chart.score[l] === undefined)) l--; return l; })();
+    const ch = ok ? changesOf(p.vars, KEY_VARS[k] ?? []) : { key: [], movers: [] };
+    return { label: LABEL[k], score: ok ? p.score : null, band: ok ? p.band : null, prevScore: prev?.score ?? null, asOf: lastIdx >= 0 ? p.chart.dates[lastIdx] : null, prevAsOf: prev?.date ?? null, key: ch.key, movers: ch.movers };
+  });
   return {
-    score: t.final.score, band: t.final.band, meaning: r.overallMeaning, why: r.overallWhy.slice(0, 4),
-    pillars: (Object.keys(LABEL) as (keyof typeof t.pillars)[]).map((k) => ({ label: LABEL[k], score: t.pillars[k].available ? t.pillars[k].score : null, band: t.pillars[k].available ? t.pillars[k].band : null })),
+    score: t.final.score, band: t.final.band, prevScore: prevPoint(t.final.dates, t.final.series.total)?.score ?? null, meaning: r.overallMeaning, why: r.overallWhy.slice(0, 4),
+    pillars, rotation: rotationOf(t.flowExtra?.sold ?? null),
     btc: await btcNow(),
     quantum: q ? { prsActive: q.prsActive, topics30: q.topics30, news7: q.news7 } : null,
   };
