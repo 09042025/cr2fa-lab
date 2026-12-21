@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { btcDrop, urgentFindings, dailyEmail, urgentEmail } from "../src/lib/digest-calc";
+import { btcDrop, urgentFindings, dailyEmail, urgentEmail, changesOf, rotationOf } from "../src/lib/digest-calc";
 import { hotHeadlines, computeQuantum } from "../src/lib/quantico-calc";
 
 const NOW = Math.floor(Date.parse("2026-12-16T11:00:00Z") / 1000);
@@ -28,10 +28,34 @@ test("alerta urgente: queda de 5% ou mais, manchete de ataque e pico de manchete
   const q = urgentFindings({ drop: null, spot: null, quantum: computeQuantum({ prs: [], topics: [], news: null, bip360: null, oldestPrAt: null, nowSec: NOW, hot }) });
   assert.equal(q[0].links[0].url, "https://x/1"); assert.match(q[0].detail, /falso alarme/);
 });
-test("e-mails: conteúdo, marcação de teste e escape de HTML", () => {
-  const d = dailyEmail("Emerson Niza", { score: 39, band: "Baixa", meaning: "Os pilares divergem.", why: ["a <b>"], pillars: [{ label: "On-chain", score: 81, band: "Alta forte" }, { label: "Derivativos", score: null, band: null }], btc: { usd: 94000, pct24: -0.03 }, quantum: { prsActive: 12, topics30: null, news7: 5 } }, "https://app.example", true);
-  assert.match(d.subject, /^\[TESTE\] Resumo do dia/); assert.match(d.text, /Olá, Emerson!/); assert.match(d.text, /Derivativos: indisponível/); assert.match(d.text, /−3,0% em 24 h/); assert.match(d.text, /Delving Bitcoin|tópicos no Delving Bitcoin/);
-  assert.ok(d.html.includes("a &lt;b&gt;") && !d.html.includes("<b>a <b>"));
+test("e-mail diário mostra o que mudou: RSI, MVRV, nota dos pilares e rotação de capital", () => {
+  const vars = [
+    { id: "rsi_d", label: "RSI 14 diário", weight: 1, available: true, value: "48,1", prev1: "54,2", signal: -0.1, sig1: 0.2 },
+    { id: "mvrv", label: "MVRV", weight: 1, available: true, value: "2,10", prev1: "2,10", signal: 0.3, sig1: 0.3 },
+    { id: "macd", label: "MACD <b>", weight: 1, available: true, value: "−120", prev1: "30", signal: -0.6, sig1: 0.1 },
+    { id: "bb", label: "Bandas de Bollinger", weight: 1, available: true, value: "0,4", prev1: "0,41", signal: 0.01, sig1: 0.0 },
+    { id: "info", label: "Informativo", weight: 0, available: true, value: "1", prev1: "5", signal: 0, sig1: 1 },
+  ];
+  const ta = changesOf(vars, ["rsi_d"]), ch = changesOf(vars, ["mvrv"]);
+  assert.deepEqual(ta.key.map((c) => c.label), ["RSI 14 diário"]);
+  assert.deepEqual(ta.movers.map((c) => c.label), ["MACD <b>"]);   // só quem mudou o sinal em 0,05 ou mais e pontua
+  assert.equal(ch.key[0].now, "2,10");
+  const rot = rotationOf({ from: "2026-11-20", to: "2026-12-20", rows: [
+    { id: "whale", label: "Baleias", btc: 5000, usdMi: 450 }, { id: "shark", label: "Tubarões", btc: -7000, usdMi: -630 },
+    { id: "retail", label: "Varejo", btc: -300, usdMi: -27 }, { id: "exch", label: "Corretoras", btc: -2000, usdMi: -180 }] })!;
+  assert.deepEqual(rot.out, ["Tubarões: −7.000 BTC (−630 US$ mi)", "Varejo: −300 BTC (−27 US$ mi)"]); assert.deepEqual(rot.into, ["Baleias: +5.000 BTC (+450 US$ mi)"]);
+  assert.match(rot.exchange ?? "", /saíram 2\.000 BTC \(saques: favorável\)/);
+  const d = dailyEmail("Emerson Niza", { score: 39, band: "Baixa", prevScore: 42, meaning: "Os pilares divergem.", why: ["a <b>"],
+    pillars: [{ label: "Análise técnica", score: 14, band: "Baixa forte", prevScore: 20, asOf: "2026-12-20", prevAsOf: "2026-12-19", key: ta.key, movers: ta.movers }, { label: "On-chain", score: 79, band: "Alta", prevScore: 81, asOf: "2026-12-19", prevAsOf: "2026-12-18", key: ch.key, movers: [] }, { label: "Derivativos", score: null, band: null, prevScore: null, asOf: null, prevAsOf: null, key: [], movers: [] }],
+    rotation: rot, btc: { usd: 94000, pct24: -0.03 }, quantum: { prsActive: 12, topics30: null, news7: 5 } }, "https://app.example", true);
+  assert.match(d.subject, /^\[TESTE\] Resumo do dia - Bitcoin Intelligence: 39 \(Baixa\), ▼−3,0$/);
+  assert.match(d.text, /Olá, Emerson!/); assert.match(d.text, /dia anterior: 42; ▼ −3,0/);
+  assert.match(d.text, /Análise técnica: 14 - Baixa forte \(era 20 em 19\/12; ▼ −6,0\)/);
+  assert.match(d.text, /RSI 14 diário: 54,2 → 48,1 \| sinal \+0,20 → −0,10 \(piorou\)/);
+  assert.match(d.text, /MVRV: 2,10 \(igual ao dia anterior\)/); assert.match(d.text, /Derivativos: indisponível/);
+  assert.match(d.text, /Saiu de: Tubarões: −7\.000 BTC/); assert.match(d.text, /Foi para: Baleias: \+5\.000 BTC/);
+  assert.match(d.text, /−3,0% em 24 h/);
+  assert.ok(d.html.includes("MACD &lt;b&gt;") && d.html.includes("a &lt;b&gt;") && !d.html.includes("MACD <b>"));
   const u = urgentEmail("Ana", [{ kind: "btc", title: "Bitcoin caiu 6,1% em 24 horas", detail: "x", links: [{ label: "L", url: "https://x" }] }], "https://app.example");
   assert.match(u.subject, /^\[URGENTE\] Bitcoin caiu/); assert.ok(!u.subject.includes("TESTE"));
 });
