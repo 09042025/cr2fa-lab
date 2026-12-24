@@ -15,6 +15,12 @@ export function sameOrigin(req: Request): boolean {
 export const json = (body: unknown, status = 200) => NextResponse.json(body, { status });
 export const fail = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
 
+/**
+ * Redireciona para uma página do próprio site com endereço relativo.
+ * Atrás do proxy da Railway, `req.url` traz o endereço interno (0.0.0.0:3000), que o navegador não consegue abrir.
+ */
+export const seeOther = (path: `/${string}`) => new Response(null, { status: 303, headers: { Location: path, "Cache-Control": "no-store" } });
+
 export function clientIp(req: Request): string {
   return (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "local";
 }
