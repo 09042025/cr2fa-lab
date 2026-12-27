@@ -189,7 +189,7 @@ export interface CrisesExtra {
   houses: { label: string; value: number; date: string }[];
   money: { label: string; value: number; date: string }[];
   /** Evolução do nível das bases monetárias desde 2000: EUA em bilhões de dólares, Brasil em bilhões de reais. */
-  moneyCharts: { id: string; title: string; unit: string; color: string; points: [string, number][] }[];
+  moneyCharts: { id: string; title: string; color: string; points: { d: string; usd: number | null; brl: number | null }[] }[];
   shock: { title: string; text: string; value: string | null }[];
   risk: string | null;
   sources: string[]; diag: string[];
@@ -208,10 +208,13 @@ export function crisesExtra(s: Record<string, Obs[]>, failed: string[], score: n
   for (const [label, code] of [["Base monetária dos EUA", "BOGMBASE"], ["Base monetária ampliada do Brasil", "BASE_BR"], ["M2 dos EUA", "M2SL"]] as const) { const m = last(changeObs(s[code], 12)); if (m) money.push({ label, value: m.v * 100, date: m.date }); }
   // FRED BOGMBASE vem em bilhões ou milhões de dólares conforme a versão da série: acima de 100.000 só pode ser milhões. SGS 1833 vem em R$ mil.
   const usLast = last(s.BOGMBASE)?.v ?? 0, usDiv = usLast > 100000 ? 1000 : 1;
-  const lvl = (o: Obs[] | undefined, div: number): [string, number][] => (o ?? []).filter((x) => x.date >= "2000-01-01").map((x) => [x.date, x.v / div]);
+  // câmbio (R$ por US$, FRED DEXBZUS) vigente em cada data, para mostrar as duas bases na mesma moeda
+  const fxObs = s.DEXBZUS ?? [];
+  const fxAt = (date: string): number | null => { let lo = 0, hi = fxObs.length; while (lo < hi) { const m = (lo + hi) >> 1; if (fxObs[m].date <= date) lo = m + 1; else hi = m; } return lo ? fxObs[lo - 1].v : null; };
+  const pts = (o: Obs[] | undefined, native: "usd" | "brl", div: number) => (o ?? []).filter((x) => x.date >= "2000-01-01").map((x) => { const v = x.v / div, fx = fxAt(x.date); return { d: x.date, usd: native === "usd" ? v : fx ? v / fx : null, brl: native === "brl" ? v : fx ? v * fx : null }; });
   const moneyCharts: CrisesExtra["moneyCharts"] = [
-    { id: "base_us", title: "Base monetária dos EUA (US$ bilhões)", unit: "US$ bi", color: "#60a5fa", points: lvl(s.BOGMBASE, usDiv) },
-    { id: "base_br", title: "Base monetária ampliada do Brasil (R$ bilhões)", unit: "R$ bi", color: "#4ade80", points: lvl(s.BASE_BR, 1e6) },
+    { id: "base_us", title: "Base monetária dos EUA", color: "#60a5fa", points: pts(s.BOGMBASE, "usd", usDiv) },
+    { id: "base_br", title: "Base monetária ampliada do Brasil", color: "#4ade80", points: pts(s.BASE_BR, "brl", 1e6) },
   ].filter((c) => c.points.length > 1);
   const fx = s.DEXBZUS, fxLast = last(fx);
   let fxText: string | null = null;

@@ -9,6 +9,7 @@ import LiqPanel from "@/components/LiqPanel";
 import { BAND_LEGEND, buildResumo } from "@/lib/tendencia-resumo";
 import type { CrisesOut, DerivExtra, MacroExtra, QuantumExtra } from "@/lib/tendencia-load";
 import { DataGrid, type GridRow } from "@/components/DataGrid";
+import MoneyCharts from "@/components/MoneyCharts";
 import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -33,31 +34,6 @@ function Bars({ rows, max }: { rows: { label: string; value: number; text: strin
           <span className="text-right tabular-nums text-white">{r.text}</span>
         </div>
       ))}
-    </div>
-  );
-}
-
-function MoneyChart({ title, unit, color, points }: { title: string; unit: string; color: string; points: [string, number][] }) {
-  const W = 640, H = 210, L = 58, R = 12, T = 12, B = 26;
-  const t0 = Date.parse(`${points[0][0]}T00:00:00Z`), t1 = Date.parse(`${points[points.length - 1][0]}T00:00:00Z`);
-  const max = Math.max(...points.map((p) => p[1])) * 1.05;
-  const x = (d: string) => L + ((Date.parse(`${d}T00:00:00Z`) - t0) / Math.max(1, t1 - t0)) * (W - L - R);
-  const y = (v: number) => T + (1 - v / max) * (H - T - B);
-  const path = points.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)} ${y(p[1]).toFixed(1)}`).join("");
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * max);
-  const years: number[] = []; for (let yr = new Date(t0).getUTCFullYear() + 1; yr <= new Date(t1).getUTCFullYear(); yr++) if (yr % 5 === 0) years.push(yr);
-  const lehman = "2008-09-15", last = points[points.length - 1];
-  return (
-    <div>
-      <h3 className="mb-1 text-sm font-semibold text-white">{title}</h3>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-lg bg-black" role="img" aria-label={title}>
-        {yTicks.map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="#1f2937" /><text x={L - 6} y={y(v) + 3} textAnchor="end" fontSize="10" fill="#94a3b8">{nb(v)}</text></g>)}
-        {years.map((yr) => <g key={yr}><line x1={x(`${yr}-01-01`)} x2={x(`${yr}-01-01`)} y1={T} y2={H - B} stroke="#111827" /><text x={x(`${yr}-01-01`)} y={H - 8} textAnchor="middle" fontSize="10" fill="#94a3b8">{yr}</text></g>)}
-        {lehman >= points[0][0] && <g><line x1={x(lehman)} x2={x(lehman)} y1={T} y2={H - B} stroke="#f87171" strokeDasharray="3 3" /><text x={x(lehman) + 3} y={T + 10} fontSize="10" fill="#f87171">Lehman 2008</text></g>}
-        <path d={path} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" />
-        <circle cx={x(last[0])} cy={y(last[1])} r="3" fill={color} />
-      </svg>
-      <p className="mt-1">Último dado ({br(last[0]).slice(3)}): <b className="text-white">{unit.startsWith("R$") ? "R$" : "US$"} {nb(last[1])} bilhões</b>. Eixo em {unit}, desde 2000.</p>
     </div>
   );
 }
@@ -97,10 +73,9 @@ function CrisesNote({ x, score }: { x: CrisesOut; score: number | null }) {
         </div>
       )}
       {(x.moneyCharts ?? []).length > 0 && (
-        <div className="space-y-3">
-          <h3 className="text-sm font-semibold text-white">Evolução da base monetária</h3>
-          {(x.moneyCharts ?? []).map((c) => <MoneyChart key={c.id} {...c} />)}
-          <p>Fontes: Fed (FRED) para os EUA e Banco Central do Brasil (SGS 1833, que vem em R$ mil e foi convertido para bilhões). Os valores são nominais, sem descontar a inflação.</p>
+        <div>
+          <MoneyCharts series={x.moneyCharts} />
+          <p className="mt-2">Fontes: Fed (FRED) para os EUA e Banco Central do Brasil (SGS 1833, que vem em R$ mil e foi convertido para bilhões). Valores nominais, sem descontar a inflação. A outra moeda é calculada pelo câmbio (R$ por US$, FRED) da data de cada ponto, então a curva convertida também reflete a variação do câmbio.</p>
         </div>
       )}
       {(x.money?.length ?? 0) > 0 && (
