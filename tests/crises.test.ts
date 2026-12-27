@@ -83,6 +83,7 @@ function world(stress: boolean): Record<string, Obs[]> {
     T10Y3M: mkObs("2010-01-01", 4300, 1, () => (stress ? -0.6 : 2)), SAHMREALTIME: mth("2010-01-01", 150, () => (stress ? 0.9 : 0)),
     NFCI: mkObs("2010-01-01", 620, 7, () => (stress ? 0.8 : -0.6)), STLFSI4: mkObs("2010-01-01", 620, 7, () => (stress ? 2 : -1)),
     DEXBZUS: mkObs("2010-01-01", 4300, 1, (i) => (stress ? 3 * Math.exp(i * 0.0004) : 3)), BAMLEMCBPIOAS: mkObs("2010-01-01", 4300, 1, () => (stress ? 8 : 2.2)),
+    BOGMBASE: mth("2010-01-01", 150, (i) => (stress ? 1000 * Math.exp(i * 0.03) : 3000 + i)), BASE_BR: mth("1995-01-01", 330, (i) => (stress ? 100 * Math.exp(i * 0.025) : 100 * Math.exp(i * 0.007))), M2SL: mth("2010-01-01", 150, (i) => 8000 + 20 * i),
     TRESEGBRM052N: mth("2010-01-01", 150, (i) => (stress ? 400 * Math.exp(-i * 0.004) : 300 + i)),
   };
 }
@@ -94,6 +95,8 @@ test("pilar de crises: mundo calmo tem nota alta, mundo em estresse tem nota bai
   assert.equal(calm.id, "crises"); assert.ok(calm.available && hot.available);
   assert.ok((calm.score as number) > 65, `calmo: ${calm.score}`); assert.ok((hot.score as number) < 25, `estresse: ${hot.score}`);
   assert.equal(calm.confidence, 100);
+  const bu = hot.vars.find((x) => x.id === "base_us")!; assert.ok((bu.signal as number) < -0.9); assert.match(bu.value!, /^\+\d+,\d%$/);   // impressão de dinheiro: base +43% em 12 meses
+  assert.ok((calm.vars.find((x) => x.id === "base_br")!.signal as number) > 0.2); assert.equal(hot.vars.find((x) => x.id === "m2_us")!.weight, 0);
   const cape = hot.vars.find((x) => x.id === "cape")!; assert.equal(cape.value, "38,0"); assert.ok((cape.signal as number) < -0.8);
   assert.ok(hot.vars.find((x) => x.id === "gap_cn")!.value!.endsWith("p.p."));
   assert.equal(hot.vars.find((x) => x.id === "lvl_br")!.available, true); assert.equal(hot.vars.find((x) => x.id === "lvl_br")!.weight, 0);
@@ -120,8 +123,9 @@ test("painel complementar: CAPE com picos de 1929 e 1999, hiatos, imóveis e can
   assert.equal(x.gaps.length, 3); assert.ok(x.gaps.every((g) => g.value > 10));
   assert.equal(x.houses.find((h) => h.label === "China")!.value, -9);
   assert.match(x.shock[0].value ?? "", /real perdeu .*% em 90 dias/); assert.match(x.shock[1].value ?? "", /8,00 p\.p\./); assert.match(x.shock[3].value ?? "", /92,0% do PIB/);
+  assert.equal(x.money.length, 3); assert.ok(x.money.find((m) => m.label.includes("EUA") && m.label.includes("Base"))!.value > 30);
   assert.equal(x.risk, "fragilidade muito alta"); assert.match(x.diag[0], /GDP/);
-  const empty = crisesExtra({}, [], null); assert.equal(empty.cape, null); assert.equal(empty.shock.filter((s) => s.value !== null).length, 0); assert.equal(empty.risk, null);
+  const empty = crisesExtra({}, [], null); assert.equal(empty.cape, null); assert.equal(empty.money.length, 0); assert.equal(empty.shock.filter((s) => s.value !== null).length, 0); assert.equal(empty.risk, null);
 });
 
 test("pesos: o termômetro de crises entra na média da nota final", () => { assert.equal(PILLAR_WEIGHTS.crises, 0.12); });
