@@ -32,7 +32,7 @@ function recipients(kind: "daily" | "urgent"): UserRow[] {
   return users.filter((u) => getPrefs(u)[kind]);
 }
 
-const LABEL: Record<string, string> = { chain: "On-chain", ta: "Análise técnica", etf: "ETFs", flow: "Rotação de capital", deriv: "Derivativos", macro: "Macro", quantum: "Pós-quântico" };
+const LABEL: Record<string, string> = { chain: "On-chain", ta: "Análise técnica", etf: "ETFs", flow: "Rotação de capital", deriv: "Derivativos", macro: "Macro", quantum: "Pós-quântico", crises: "Crises e bolhas" };
 
 async function btcNow(): Promise<{ usd: number; pct24: number | null } | null> {
   try {
@@ -50,7 +50,7 @@ function prevPoint(dates: string[], score: (number | null)[]): { score: number; 
   for (let i = l - 1; i >= 0; i--) if (score[i] !== null && score[i] !== undefined && dates[i] < dates[l]) return { score: score[i] as number, date: dates[i] };
   return null;
 }
-const KEY_VARS: Partial<Record<string, string[]>> = { chain: ["mvrv", "mvrv_z"], ta: ["rsi_d", "rsi_w"] };
+const KEY_VARS: Partial<Record<string, string[]>> = { chain: ["mvrv", "mvrv_z"], ta: ["rsi_d", "rsi_w"], crises: ["cape", "curve"] };
 
 export async function buildDailyData(): Promise<DailyData> {
   const t = (await loadTendencia()).data;

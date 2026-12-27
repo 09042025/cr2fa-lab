@@ -1,3 +1,4 @@
+import { PILLAR_WEIGHTS } from "../src/lib/tendencia";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bandThreshold } from "../src/lib/participantes";
@@ -38,11 +39,13 @@ test("conclusão ao vivo renormaliza os pesos e mistura 70/30", () => {
   assert.equal(blendFlow(80, 20), 0.7 * 80 + 0.3 * 20);
   assert.equal(blendFlow(null, 20), 20);
   assert.equal(blendFlow(null, null), null);
-  const r = liveFinal({ chain: 60, ta: 40, etf: 50, flowStructural: null }, null);
-  assert.equal(r.flow, null); assert.ok(Math.abs((r.score as number) - (0.2 * 60 + 0.15 * 40 + 0.15 * 50) / 0.5) < 1e-9);
+  const W = PILLAR_WEIGHTS;
+  const r = liveFinal({ chain: 60, ta: 40, etf: 50, flowStructural: null, crises: 70 }, null);
+  assert.equal(r.flow, null); assert.ok(Math.abs((r.score as number) - (W.chain * 60 + W.ta * 40 + W.etf * 50 + W.crises * 70) / (W.chain + W.ta + W.etf + W.crises)) < 1e-9); // o termômetro de crises entra na média ao vivo
+  assert.equal(liveFinal({ chain: 60, ta: 40, etf: 50, flowStructural: null }, null).score, null); // só 43% do peso: sem síntese
   assert.equal(liveFinal({ chain: null, ta: null, etf: 50, flowStructural: null }, null).score, null);
-  const d = liveFinal({ chain: 60, ta: 40, etf: 50, flowStructural: null, deriv: 20 }, null); // o 5º pilar entra na conta com peso 15%
-  assert.ok(Math.abs((d.score as number) - (0.2 * 60 + 0.15 * 40 + 0.15 * 50 + 0.15 * 20) / 0.65) < 1e-9);
+  const d = liveFinal({ chain: 60, ta: 40, etf: 50, flowStructural: null, deriv: 20 }, null); // o 5º pilar entra na conta com o próprio peso
+  assert.ok(Math.abs((d.score as number) - (W.chain * 60 + W.ta * 40 + W.etf * 50 + W.deriv * 20) / (W.chain + W.ta + W.etf + W.deriv)) < 1e-9);
 });
 test("pilar 4: baleias acumulando e corretoras esvaziando dão nota alta; sem corretoras reduz confiança", () => {
   const n = 200, start = 0, dates = Array.from({ length: n }, (_, i) => new Date(i * 86400000).toISOString().slice(0, 10));
