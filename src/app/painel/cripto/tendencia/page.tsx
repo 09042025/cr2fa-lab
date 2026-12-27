@@ -8,6 +8,7 @@ import { usdMi } from "@/lib/fmt-usd";
 import LiqPanel from "@/components/LiqPanel";
 import { BAND_LEGEND, buildResumo } from "@/lib/tendencia-resumo";
 import type { CrisesOut, DerivExtra, MacroExtra, QuantumExtra } from "@/lib/tendencia-load";
+import type { ValidationOut } from "@/lib/validation-calc";
 import { DataGrid, type GridRow } from "@/components/DataGrid";
 import MoneyCharts from "@/components/MoneyCharts";
 import FullscreenBox from "@/components/FullscreenBox";
@@ -197,6 +198,97 @@ function DerivNote({ x }: { x: DerivExtra }) {
     </div>
   );
 }
+const VCOL: Record<string, string> = { util: "text-up", inverso: "text-down", inconclusivo: "text-muted", "sem-dados": "text-muted" };
+const VTXT: Record<string, string> = { util: "útil", inverso: "inverso", inconclusivo: "inconclusivo", "sem-dados": "sem dados" };
+const pct = (v: number | null, d = 1) => (v === null ? "—" : `${v >= 0 ? "+" : "−"}${nb(Math.abs(v) * 100, d)}%`);
+const icTxt = (v: number | null) => (v === null ? "—" : nb(v, 2));
+
+/** Validação histórica: o que o Bitcoin fez depois de cada faixa de nota. Estatística descritiva do passado, sem promessa de acerto futuro. */
+function ValidationPanel({ v }: { v: ValidationOut }) {
+  const hs = v.horizons;
+  const good = v.signals.flatMap((s) => s.horizons.filter((h) => h.verdict === "util").map((h) => `${s.label} (${h.h} dias)`));
+  const inv = v.signals.flatMap((s) => s.horizons.filter((h) => h.verdict === "inverso").map((h) => `${s.label} (${h.h} dias)`));
+  const spurious = Math.round(v.tests * 0.05 * 10) / 10;
+  const th = "px-2 py-1 text-left font-medium text-muted";
+  return (
+    <section id="validacao" className="card mb-5 p-4">
+      <h2 className="text-base font-semibold text-white">Validação histórica: as notas anteciparam alguma coisa?</h2>
+      <p className="mt-1 text-xs text-muted">Para cada dia do histórico ({v.from ? v.from.slice(0, 4) : "—"} a {v.to ? v.to.slice(0, 4) : "—"}), pega a nota daquele dia e mede o que o Bitcoin fez nos 30, 90, 180 e 365 dias seguintes. A nota de cada dia só usa dados conhecidos até aquele dia; o futuro entra apenas para medir o resultado. Isso descreve o passado e não promete acerto futuro.</p>
+      <div className="mt-3 rounded-md border border-line bg-black/30 p-3 text-xs">
+        <p className="font-semibold text-white">Leitura honesta</p>
+        <ul className="mt-1 list-disc space-y-1 pl-5 text-muted">
+          <li>{good.length ? <>Com evidência estatística favorável: <b className="text-up">{good.join("; ")}</b>.</> : <>Nenhum pilar passou nos critérios de &quot;útil&quot; (correlação acima do ruído, mesmo sinal nas duas metades do histórico e na maioria dos ciclos).</>}</li>
+          {inv.length > 0 && <li>Com sinal <b className="text-down">invertido</b> (nota alta antes de retorno pior): {inv.join("; ")}.</li>}
+          <li>São {v.tests} testes (nota e pilares × 4 horizontes). Só por acaso, uns {nb(spurious, 1)} deles passariam como &quot;úteis&quot;. Um resultado isolado não prova nada; vale quando se repete em vários horizontes e ciclos.</li>
+          <li>Os dias se sobrepõem (a nota de hoje e a de amanhã olham quase o mesmo futuro). Por isso a amostra efetiva é o número de dias dividido pelo horizonte, e a tabela mostra esse número ("amostra efetiva").</li>
+        </ul>
+      </div>
+
+      <h3 className="mt-4 text-sm font-semibold text-white">Resumo: correlação entre a nota e o retorno futuro</h3>
+      <p className="text-[11px] text-muted">Correlação de postos (de −1 a +1). Positiva = nota alta antecedeu retorno maior. O número entre parênteses é a amostra efetiva; abaixo de cerca de 2 dividido pela raiz dela é ruído.</p>
+      <div className="mt-1 overflow-x-auto">
+        <table className="w-full min-w-[560px] text-xs">
+          <thead><tr><th className={th}>Indicador</th>{hs.map((h) => <th key={h} className={th}>{h} dias</th>)}</tr></thead>
+          <tbody>
+            {v.signals.map((s) => (
+              <tr key={s.id} className="border-t border-line">
+                <td className="px-2 py-1 text-white">{s.label}<span className="block text-[10px] text-muted">desde {s.from ? s.from.slice(0, 4) : "—"}</span></td>
+                {s.horizons.map((h) => <td key={h.h} className="px-2 py-1"><b className={VCOL[h.verdict]}>{icTxt(h.ic)}</b> <span className={VCOL[h.verdict]}>{VTXT[h.verdict]}</span><span className="block text-[10px] text-muted">({nb(h.neff, 0)} amostras{h.icBand !== null ? `, ruído ±${nb(h.icBand, 2)}` : ""})</span></td>)}
+              </tr>
+            ))}
+            <tr className="border-t border-line bg-black/30">
+              <td className="px-2 py-1 text-white">Comparação simples: {v.bench.label}<span className="block text-[10px] text-muted">se a nota não ganha disso, ela não agrega</span></td>
+              {v.bench.horizons.map((h) => <td key={h.h} className="px-2 py-1"><b className="text-white">{icTxt(h.ic)}</b><span className="block text-[10px] text-muted">acima: {pct(h.above.mean, 0)} · abaixo: {pct(h.below.mean, 0)}</span></td>)}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 className="mt-4 text-sm font-semibold text-white">Detalhe por indicador</h3>
+      <p className="text-[11px] text-muted">Abra um indicador para ver o retorno médio e a mediana por faixa de nota, quantos dias terminaram positivos, o resultado em cada ciclo (entre halvings) e nas duas metades do histórico (antes de 2020 e de 2020 em diante).</p>
+      <div className="mt-1 space-y-2">
+        {v.signals.map((s) => (
+          <details key={s.id} className="rounded-md border border-line p-2 text-xs">
+            <summary className="cursor-pointer font-semibold text-white">{s.label} <span className="font-normal text-muted">· {nb(s.days)} dias com nota</span></summary>
+            <div className="mt-2 overflow-x-auto">
+              <table className="w-full min-w-[560px]">
+                <thead><tr><th className={th}>Faixa da nota</th>{hs.map((h) => <th key={h} className={th}>{h} dias: média · mediana · % positivos</th>)}</tr></thead>
+                <tbody>
+                  <tr className="border-t border-line"><td className="px-2 py-1 text-muted">Todos os dias (base)</td>{s.horizons.map((h) => <td key={h.h} className="px-2 py-1 text-muted">{pct(h.base.mean, 0)} · {pct(h.base.median, 0)} · {h.base.pos === null ? "—" : `${nb(h.base.pos * 100, 0)}%`}</td>)}</tr>
+                  {s.horizons[0].buckets.map((b, bi) => (
+                    <tr key={b.id} className="border-t border-line">
+                      <td className="px-2 py-1 text-white">{b.label}</td>
+                      {s.horizons.map((h) => { const x = h.buckets[bi]; return <td key={h.h} className="px-2 py-1">{x.n < 30 ? <span className="text-muted">poucos dias ({x.n})</span> : <>{pct(x.mean, 0)} · {pct(x.median, 0)} · {nb((x.pos as number) * 100, 0)}% <span className="text-[10px] text-muted">({nb(x.n)} dias)</span></>}</td>; })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[560px]">
+                <thead><tr><th className={th}>Correlação por período</th>{hs.map((h) => <th key={h} className={th}>{h} dias</th>)}</tr></thead>
+                <tbody>
+                  {s.horizons[0].cycles.map((c, ci) => (
+                    <tr key={c.id} className="border-t border-line"><td className="px-2 py-1 text-white">{c.label}</td>{s.horizons.map((h) => { const x = h.cycles[ci]; return <td key={h.h} className="px-2 py-1">{x.n < 120 ? <span className="text-muted">sem dados suficientes</span> : <span className={(x.ic ?? 0) > 0 ? "text-up" : "text-down"}>{icTxt(x.ic)}</span>}</td>; })}</tr>
+                  ))}
+                  <tr className="border-t border-line"><td className="px-2 py-1 text-white">Até 2019</td>{s.horizons.map((h) => <td key={h.h} className="px-2 py-1">{h.halves.before.n < 120 ? <span className="text-muted">sem dados</span> : icTxt(h.halves.before.ic)}</td>)}</tr>
+                  <tr className="border-t border-line"><td className="px-2 py-1 text-white">2020 em diante</td>{s.horizons.map((h) => <td key={h.h} className="px-2 py-1">{h.halves.after.n < 120 ? <span className="text-muted">sem dados</span> : icTxt(h.halves.after.ic)}</td>)}</tr>
+                  <tr className="border-t border-line"><td className="px-2 py-1 text-white">Veredito</td>{s.horizons.map((h) => <td key={h.h} className="px-2 py-1"><b className={VCOL[h.verdict]}>{VTXT[h.verdict]}</b><span className="block text-[10px] text-muted">{h.why}</span></td>)}</tr>
+                </tbody>
+              </table>
+            </div>
+          </details>
+        ))}
+      </div>
+      <ul className="mt-3 list-disc space-y-1 pl-5 text-[11px] text-muted">
+        <li>Os pesos e os limites das notas foram definidos por julgamento, com conhecimento do passado. Esta tela não os reajusta: só mede. Reajustar pesos em cima destes mesmos dados seria enganar a si mesmo (ajuste dentro da amostra).</li>
+        <li>O Bitcoin teve só uns 4 ciclos completos. Ciclos curtos, como o de 2024 em diante, e pilares novos (ETFs, derivativos) ficam sem poder estatístico, e a tela mostra isso como &quot;inconclusivo&quot; ou &quot;sem dados&quot;.</li>
+        <li>Retornos em dólares, sem custos, sem descontar inflação. Passado não garante futuro, e isto não é recomendação de investimento.</li>
+      </ul>
+    </section>
+  );
+}
+
 function PillarSection({ id, p, intro, color, weight, children, noChart, unavailable }: { id: string; p: PillarOut; intro: string; color: string; weight: number; children?: React.ReactNode; noChart?: boolean; unavailable?: string }) {
   const groups = [...new Set(p.vars.map((v) => v.group))];
   return (
@@ -431,6 +523,8 @@ export default async function TendenciaPage() {
       <PillarSection id="crises" p={d.pillars.crises} color="#f87171" weight={PILLAR_WEIGHTS.crises} unavailable="As fontes do termômetro (FRED/BIS, Banco Central e Shiller) não responderam agora." intro="Mede a fragilidade do sistema financeiro, para antecipar crises e estouros de bolha: valuation das ações (CAPE), crédito e dívida em relação ao PIB e à renda, preço dos imóveis, emissão de moeda (base monetária do Brasil e dos EUA), estresse e recessão nos EUA e o canal de contágio dos EUA para o Brasil. Nota alta = sistema folgado (favorável); nota baixa = fragilidade alta. Mede vulnerabilidade, não a data de uma crise: bolhas podem durar anos. O gráfico vai desde 2000 (a linha amarela do Bitcoin só existe depois de 2009), então dá para ver como o termômetro se comportou em 2008.">
         {d.crisesExtra && <CrisesNote x={d.crisesExtra} score={d.pillars.crises.available ? d.pillars.crises.score : null} />}
       </PillarSection>
+
+      {d.validation && Array.isArray(d.validation.signals) && <ValidationPanel v={d.validation} />}
 
       <details className="card mb-5 p-4 text-xs text-muted">
         <summary className="cursor-pointer text-sm font-semibold text-white">Metodologia e limites</summary>

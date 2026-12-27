@@ -1,3 +1,4 @@
+import { validate, type ValidationOut } from "./validation-calc";
 import { cached, type Cached } from "./market";
 import { getBtcOnchain, getHolderPrices } from "./onchain";
 import { alignSeries, buildBase, type Series } from "./onchain-calc";
@@ -35,6 +36,7 @@ export interface TendenciaOut {
   macroExtra: MacroExtra | null;
   quantumExtra: QuantumExtra | null;
   crisesExtra: CrisesOut | null;
+  validation: ValidationOut | null;
   sources: { chain: string | null; holders: string | null; etf: string | null };
 }
 
@@ -192,6 +194,12 @@ async function build(): Promise<TendenciaOut> {
   const etf = ecci.ready ? etfPillar(ecci.days, ecci.funds) : null;
   if (!chain && !etf) throw new Error("sem dados on-chain nem de ETFs");
   const final = consolidate(chain, ta, etf, start, price, flow, deriv, macro, quantum, crises);
+  // validação histórica: usa o histórico diário completo (antes de reduzir para o gráfico) e só olha preços dos dias seguintes
+  let validation: ValidationOut | null = null;
+  try {
+    const L: [string, string][] = [["total", "Nota consolidada"], ["chain", "On-chain"], ["ta", "Análise técnica"], ["etf", "ETFs"], ["flow", "Rotação de capital"], ["deriv", "Derivativos"], ["macro", "Macro"], ["quantum", "Pós-quântico"], ["crises", "Crises e bolhas"]];
+    validation = validate({ dates: final.dates, price: final.price, signals: L.map(([id, label]) => ({ id, label, values: (final.series as Record<string, (number | null)[]>)[id] })) });
+  } catch { validation = null; }
   const noChain = (id: PillarId, t: string) => out(unavailablePillar(id, t, "Fonte de dados indisponível agora."), { dates: [], score: [], price: [] });
   const dailyFrom = "2018-01-01";
   const mk = (p: Pillar | null, id: PillarId, t: string): PillarOut => (p ? out(p, downsample(p, price, start, dailyFrom, 3)) : noChain(id, t));
@@ -207,12 +215,12 @@ async function build(): Promise<TendenciaOut> {
   return {
     version: TENDENCIA_VERSION, builtAt: Math.floor(Date.now() / 1000),
     pillars: { chain: mk(chain, "chain", "On-chain"), ta: mk(ta, "ta", "Análise técnica"), etf: etfOut, flow: mk(flow, "flow", "Rotação de capital"), deriv: mk(deriv, "deriv", "Derivativos: futuros e opções"), macro: mk(macro, "macro", "Liquidez, macro e estabilidade"), quantum: mk(quantum, "quantum", "Pós-quântico: preparação e atenção"), crises: crises && crisesChart ? out(crises, crisesChart) : mk(crises, "crises", "Termômetro de crises e bolhas") },
-    final, flowExtra, derivExtra, macroExtra, quantumExtra, crisesExtra: crisesOut,
+    final, flowExtra, derivExtra, macroExtra, quantumExtra, crisesExtra: crisesOut, validation,
     sources: { chain: chainRaw.data ? "Coin Metrics" : null, holders: holders.sth.data && holders.lth.data ? "BGeometrics" : null, etf: ecci.ready ? "Farside Investors" : null },
   };
 }
 
 /** Cache de 30 minutos: o cálculo percorre todo o histórico on-chain e dos ETFs. */
 export function loadTendencia(): Promise<Cached<TendenciaOut>> {
-  return cached<TendenciaOut>("tendencia:v19", 30 * 60, build);
+  return cached<TendenciaOut>("tendencia:v20", 30 * 60, build);
 }
