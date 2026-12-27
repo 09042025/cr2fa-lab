@@ -71,8 +71,12 @@ function Chart({ s, cur }: { s: MoneySeries; cur: Cur }) {
   const hi2 = hover !== null && vals[hover] !== null ? hover : null;
   const showI = hi2 ?? (() => { for (let i = N - 1; i >= 0; i--) if (vals[i] !== null) return i; return null; })();
   const showV = showI === null ? null : vals[showI];
-  const prev = showI !== null && showI >= 12 ? vals[showI - 12] : null;
-  const yoy = showV !== null && prev !== null && prev > 0 ? showV / prev - 1 : null;
+  // variação acumulada na janela visível: do primeiro ponto da janela até o ponto mostrado (mouse em cima) ou até o fim da janela
+  let i0 = a; while (i0 <= b && vals[i0] === null) i0++;
+  let i1 = b; while (i1 >= a && vals[i1] === null) i1--;
+  const endI = hi2 ?? (i1 >= a ? i1 : null);
+  const v0 = i0 <= b ? vals[i0] : null, v1 = endI !== null ? vals[endI] : null;
+  const chg = v0 !== null && v1 !== null && v0 > 0 && endI !== null && endI > i0 ? v1 / v0 - 1 : null;
   const btn = "rounded-md border border-line px-2 py-1 text-[11px] text-muted hover:text-white";
   return (
     <div>
@@ -90,7 +94,8 @@ function Chart({ s, cur }: { s: MoneySeries; cur: Cur }) {
           <>
             <span className="text-muted">{mmYYYY(pts[showI].d)}{hi2 === null ? " (último)" : ""}</span>
             <b style={{ color: s.color }}>{sym(cur)} {nb(showV)} bilhões</b>
-            {yoy !== null && <span className={yoy >= 0 ? "text-up" : "text-down"}>{yoy >= 0 ? "+" : "−"}{nb(Math.abs(yoy) * 100, 1)}% em 12 meses</span>}
+            {chg !== null && <span className={chg >= 0 ? "text-up" : "text-down"}>{chg >= 0 ? "+" : "−"}{nb(Math.abs(chg) * 100, 1)}% desde {mmYYYY(pts[i0].d)}</span>}
+            {chg !== null && <span className="text-muted">(janela {mmYYYY(pts[i0].d)} a {mmYYYY(pts[endI as number].d)})</span>}
           </>
         ) : <span className="text-muted">sem dado nesta moeda</span>}
       </div>
@@ -102,7 +107,7 @@ function Chart({ s, cur }: { s: MoneySeries; cur: Cur }) {
         <path d={d} fill="none" stroke={s.color} strokeWidth="2" strokeLinejoin="round" />
         {hi2 !== null && hi2 >= a && hi2 <= b && <g><line x1={x(hi2)} x2={x(hi2)} y1={T} y2={H - B} stroke="#e5e7eb" strokeOpacity="0.5" /><circle cx={x(hi2)} cy={y(vals[hi2] as number)} r="4" fill={s.color} stroke="#000" /></g>}
       </svg>
-      <p className="mt-1 text-[11px] text-muted">Passe o mouse (ou toque) para ver o valor de cada mês · roda do mouse ou pinça para zoom · arraste para mover · duplo clique volta ao início.</p>
+      <p className="mt-1 text-[11px] text-muted">Passe o mouse (ou toque) para ver o valor de cada mês e quanto cresceu desde o início da janela mostrada · roda do mouse ou pinça para zoom · arraste para mover · duplo clique volta ao início.</p>
     </div>
   );
 }
