@@ -71,15 +71,17 @@ test("consolidação: pesos, concordância e dado ausente", () => {
   const hist = (v: number): number[] => Array.from({ length: 7000 }, () => v);
   const mk = (id: "chain" | "ta", v: number) => ({ ...unavailablePillar(id, id, ""), available: true, score: v, confidence: 100, band: bandOf(v), history: { dates: [], score: hist(v) } });
   const st = Math.floor(Date.parse("2010-01-01T00:00:00Z") / 86400000);
-  const hi = consolidate(mk("chain", 80), mk("ta", 85), { ...etf, score: 90 }, st, null);
-  assert.equal(hi.agreement, "alta"); assert.ok(Math.abs((hi.series.total[hi.series.total.length - 1] as number) - (0.2 * 80 + 0.15 * 85 + 0.15 * (etf.history.score[etf.history.score.length - 1] as number)) / 0.5) < 1e-9);
-  const mixed = consolidate(mk("chain", 80), mk("ta", 20), etf, st, null); assert.equal(mixed.agreement, "dividida");
-  const withFlow = consolidate(mk("chain", 80), mk("ta", 85), { ...etf, score: 90 }, st, null, { ...mk("chain", 10), id: "flow" });
+  const W = PILLAR_WEIGHTS, cr = { ...mk("chain", 85), id: "crises" as const };
+  const hi = consolidate(mk("chain", 80), mk("ta", 85), { ...etf, score: 90 }, st, null, null, null, null, null, cr);
+  assert.equal(hi.agreement, "alta"); assert.ok(Math.abs((hi.series.total[hi.series.total.length - 1] as number) - (W.chain * 80 + W.ta * 85 + W.etf * (etf.history.score[etf.history.score.length - 1] as number) + W.crises * 85) / (W.chain + W.ta + W.etf + W.crises)) < 1e-9); // o termômetro de crises entra na média
+  assert.ok(hi.series.crises.some((x) => x === 85));
+  const mixed = consolidate(mk("chain", 80), mk("ta", 20), etf, st, null, null, null, null, null, cr); assert.equal(mixed.agreement, "dividida");
+  const withFlow = consolidate(mk("chain", 80), mk("ta", 85), { ...etf, score: 90 }, st, null, { ...mk("chain", 10), id: "flow" }, null, null, null, cr);
   assert.equal(withFlow.agreement, "dividida"); assert.ok((withFlow.series.total[withFlow.series.total.length - 1] as number) < (hi.series.total[hi.series.total.length - 1] as number));
-  const withDeriv = consolidate(mk("chain", 80), mk("ta", 85), { ...etf, score: 90 }, st, null, null, { ...mk("chain", 10), id: "deriv" });
+  const withDeriv = consolidate(mk("chain", 80), mk("ta", 85), { ...etf, score: 90 }, st, null, null, { ...mk("chain", 10), id: "deriv" }, null, null, cr);
   assert.equal(withDeriv.agreement, "dividida"); assert.ok((withDeriv.series.total[withDeriv.series.total.length - 1] as number) < (hi.series.total[hi.series.total.length - 1] as number));
   assert.ok(withDeriv.series.deriv.some((x) => x !== null));
-  const withMacro = consolidate(mk("chain", 80), mk("ta", 85), { ...etf, score: 90 }, st, null, null, null, { ...mk("chain", 10), id: "macro" });
+  const withMacro = consolidate(mk("chain", 80), mk("ta", 85), { ...etf, score: 90 }, st, null, null, null, { ...mk("chain", 10), id: "macro" }, null, cr);
   assert.equal(withMacro.agreement, "dividida"); assert.ok(withMacro.series.macro.some((x) => x !== null));
   assert.ok(Math.abs(Object.values(PILLAR_WEIGHTS).reduce((a, b) => a + b, 0) - 1) < 1e-9); // os pesos somam 100%
   const none = consolidate(null, null, null, st, null); assert.equal(none.score, null); assert.equal(none.agreement, "indefinida");
@@ -103,13 +105,14 @@ test("consolidação cobre todo o histórico on-chain; ETF só entra quando exis
   const n = Math.floor(Date.parse(days[days.length - 1].date + "T00:00:00Z") / 86400000) - st + 1;
   const dates = Array.from({ length: n }, (_, i) => new Date((st + i) * 86400000).toISOString().slice(0, 10));
   const mk = (id: "chain" | "ta" | "flow", v: number, w: number) => ({ ...unavailablePillar(id, id, ""), available: true, score: v, confidence: 100, band: bandOf(v), history: { dates, score: dates.map(() => v) }, w });
-  const c = consolidate(mk("chain", 80, 0), mk("ta", 60, 0), etf, st, null, mk("flow", 40, 0));
+  const mc = { ...mk("chain", 70, 0), id: "macro" as const };
+  const c = consolidate(mk("chain", 80, 0), mk("ta", 60, 0), etf, st, null, mk("flow", 40, 0), null, mc);
   assert.equal(c.dates[0], "2010-01-01"); assert.equal(c.dates.length, n);
   assert.equal(c.series.etf[0], null);                       // antes dos ETFs
-  assert.ok(Math.abs((c.series.total[0] as number) - (0.2 * 80 + 0.15 * 60 + 0.2 * 40) / 0.55) < 1e-9); // 55% do peso, ETF fora
+  assert.ok(Math.abs((c.series.total[0] as number) - (PILLAR_WEIGHTS.chain * 80 + PILLAR_WEIGHTS.ta * 60 + PILLAR_WEIGHTS.flow * 40 + PILLAR_WEIGHTS.macro * 70) / (PILLAR_WEIGHTS.chain + PILLAR_WEIGHTS.ta + PILLAR_WEIGHTS.flow + PILLAR_WEIGHTS.macro)) < 1e-9); // 57% do peso, ETF fora
   assert.ok(c.series.etf[n - 1] !== null);                   // depois, o ETF entra
   const so2 = consolidate(mk("chain", 80, 0), mk("ta", 60, 0), null, st, null);
-  assert.equal(so2.series.total[0], null);                   // só 35% do peso: sem síntese
+  assert.equal(so2.series.total[0], null);                   // só 30% do peso: sem síntese
 });
 
 import { pearson, corrWinner as cw } from "../src/lib/trend-corr";
