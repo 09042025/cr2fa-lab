@@ -172,12 +172,17 @@ async function build(): Promise<TendenciaOut> {
     quantum = null; quantumExtra = { now: null, sources: [], histDays: 0, diag: [`Erro ao montar o pilar: ${e instanceof Error ? e.message : "desconhecido"}`] };
   }
   // 8º pilar: Termômetro de crises e bolhas (FRED/BIS, Banco Central do Brasil, Shiller). Também isolado.
-  let crises: Pillar | null = null, crisesOut: CrisesOut | null = null;
+  let crises: Pillar | null = null, crisesOut: CrisesOut | null = null, crisesChart: ChartData | null = null;
   if (chain) try {
     const c = await getCrisisSet();
     if (!c.data) crisesOut = { ...crisesExtra({}, [], null), histNote: null, diag: [`Termômetro de crises: fontes sem resposta${c.error ? ` — ${c.error}` : ""}.`], sources: [] };
     else {
-      crises = crisesPillar({ start: b0.start, n: b0.n, dates: chain.history.dates, s: c.data.series });
+      // grade própria desde 2000 (o Bitcoin só tem preço a partir de 2009/2010): dá para ver 2008 e outras crises; a síntese usa só o trecho em que há on-chain
+      const c0 = Math.min(Math.floor(Date.parse("2000-01-01T00:00:00Z") / 86400000), b0.start), cn = b0.start + b0.n - c0;
+      const full = crisesPillar({ start: c0, n: cn, dates: Array.from({ length: cn }, (_, i) => dateOf(c0 + i)), s: c.data.series });
+      crises = { ...full, history: { dates: chain.history.dates, score: full.history.score.slice(b0.start - c0) } };
+      const keep = (i: number) => i % 3 === 0 || i === cn - 1;
+      crisesChart = { dates: full.history.dates.filter((_, i) => keep(i)), score: full.history.score.filter((_, i) => keep(i)).map(r1), price: full.history.dates.map((_, i) => { const idx = c0 + i - b0.start; return idx >= 0 && idx < price.length ? price[idx] : null; }).filter((_, i) => keep(i)) };
       crisesOut = { ...crisesExtra(c.data.series, c.data.failed, crises.available ? crises.score : null), histNote: null };
     }
   } catch (e) {
@@ -201,7 +206,7 @@ async function build(): Promise<TendenciaOut> {
   final.series = { chain: final.series.chain.map(r1), ta: final.series.ta.map(r1), etf: final.series.etf.map(r1), flow: final.series.flow.map(r1), deriv: final.series.deriv.map(r1), macro: final.series.macro.map(r1), quantum: final.series.quantum.map(r1), crises: final.series.crises.map(r1), total: final.series.total.map(r1) };
   return {
     version: TENDENCIA_VERSION, builtAt: Math.floor(Date.now() / 1000),
-    pillars: { chain: mk(chain, "chain", "On-chain"), ta: mk(ta, "ta", "Análise técnica"), etf: etfOut, flow: mk(flow, "flow", "Rotação de capital"), deriv: mk(deriv, "deriv", "Derivativos: futuros e opções"), macro: mk(macro, "macro", "Liquidez, macro e estabilidade"), quantum: mk(quantum, "quantum", "Pós-quântico: preparação e atenção"), crises: mk(crises, "crises", "Termômetro de crises e bolhas") },
+    pillars: { chain: mk(chain, "chain", "On-chain"), ta: mk(ta, "ta", "Análise técnica"), etf: etfOut, flow: mk(flow, "flow", "Rotação de capital"), deriv: mk(deriv, "deriv", "Derivativos: futuros e opções"), macro: mk(macro, "macro", "Liquidez, macro e estabilidade"), quantum: mk(quantum, "quantum", "Pós-quântico: preparação e atenção"), crises: crises && crisesChart ? out(crises, crisesChart) : mk(crises, "crises", "Termômetro de crises e bolhas") },
     final, flowExtra, derivExtra, macroExtra, quantumExtra, crisesExtra: crisesOut,
     sources: { chain: chainRaw.data ? "Coin Metrics" : null, holders: holders.sth.data && holders.lth.data ? "BGeometrics" : null, etf: ecci.ready ? "Farside Investors" : null },
   };
@@ -209,5 +214,5 @@ async function build(): Promise<TendenciaOut> {
 
 /** Cache de 30 minutos: o cálculo percorre todo o histórico on-chain e dos ETFs. */
 export function loadTendencia(): Promise<Cached<TendenciaOut>> {
-  return cached<TendenciaOut>("tendencia:v15", 30 * 60, build);
+  return cached<TendenciaOut>("tendencia:v16", 30 * 60, build);
 }

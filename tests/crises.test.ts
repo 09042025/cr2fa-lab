@@ -129,3 +129,14 @@ test("painel complementar: CAPE com picos de 1929 e 1999, hiatos, imóveis e can
 });
 
 test("pesos: o termômetro de crises entra na média da nota final", () => { assert.equal(PILLAR_WEIGHTS.crises, 0.12); });
+
+test("pilar de crises: grade mais longa (desde 2000) dá a mesma nota nas datas em comum, então a síntese não muda", () => {
+  const s = world(true), DAYN = 86400000;
+  const st1 = Math.floor(Date.parse("2012-01-01T00:00:00Z") / DAYN), st2 = Math.floor(Date.parse("2016-01-01T00:00:00Z") / DAYN), n2 = 1800;
+  const mk = (st: number, n: number) => crisesPillar({ start: st, n, dates: Array.from({ length: n }, (_, i) => iso(st + i)), s });
+  const long = mk(st1, st2 - st1 + n2), short = mk(st2, n2);
+  const sliced = long.history.score.slice(st2 - st1);
+  assert.equal(sliced.length, short.history.score.length);
+  sliced.forEach((x, i) => { if (i < 120) return; /* variação de 90 dias precisa de histórico: a grade longa é a mais correta nos primeiros dias */ const y = short.history.score[i]; assert.ok((x === null && y === null) || (x !== null && y !== null && Math.abs(x - y) < 1e-9), `dia ${i}`); });
+  assert.ok(long.history.score.slice(0, 400).some((x) => x !== null));   // o trecho anterior ao Bitcoin também tem nota
+});

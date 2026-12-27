@@ -212,7 +212,7 @@ function PillarSection({ id, p, intro, color, weight, children, noChart, unavail
               <p className="text-xs text-muted">Confiança dos dados: {p.confidence}% do peso das variáveis com dado. Última data: {p.lastDate ? br(p.lastDate) : "—"}.</p>
             </div>
           </div>
-          {!noChart && <div className="mt-3"><TrendChart dates={p.chart.dates} price={p.chart.price} lines={[{ id: id, label: p.title, color, values: p.chart.score }]} defaultDays={id === "etf" ? 0 : 1095} smoothWin={id === "etf" ? 5 : 3} /></div>}
+          {!noChart && <div className="mt-3"><TrendChart dates={p.chart.dates} price={p.chart.price} lines={[{ id: id, label: p.title, color, values: p.chart.score }]} defaultDays={id === "etf" || id === "crises" ? 0 : 1095} smoothWin={id === "etf" ? 5 : 3} /></div>}
           <h3 className="mb-1 mt-4 text-sm font-semibold">Variáveis avaliadas</h3>
           <DataGrid mCols={4} template="minmax(0,2fr) minmax(0,0.9fr) minmax(0,0.9fr) minmax(0,0.9fr) minmax(0,0.8fr) minmax(0,0.45fr) minmax(0,2.2fr)"
             cols={[{ label: "Variável" }, { label: "Valor atual" }, { label: "Há 7 dias" }, { label: "Há 30 dias" }, { label: "Sinal" }, { label: "Peso" }, { label: "Regra", wide: true }]}
@@ -420,7 +420,7 @@ export default async function TendenciaPage() {
         {d.quantumExtra && <QuantumNote x={d.quantumExtra} />}
       </PillarSection>
 
-      <PillarSection id="crises" p={d.pillars.crises} color="#f87171" weight={PILLAR_WEIGHTS.crises} unavailable="As fontes do termômetro (FRED/BIS, Banco Central e Shiller) não responderam agora." intro="Mede a fragilidade do sistema financeiro, para antecipar crises e estouros de bolha: valuation das ações (CAPE), crédito e dívida em relação ao PIB e à renda, preço dos imóveis, emissão de moeda (base monetária do Brasil e dos EUA), estresse e recessão nos EUA e o canal de contágio dos EUA para o Brasil. Nota alta = sistema folgado (favorável); nota baixa = fragilidade alta. Mede vulnerabilidade, não a data de uma crise: bolhas podem durar anos.">
+      <PillarSection id="crises" p={d.pillars.crises} color="#f87171" weight={PILLAR_WEIGHTS.crises} unavailable="As fontes do termômetro (FRED/BIS, Banco Central e Shiller) não responderam agora." intro="Mede a fragilidade do sistema financeiro, para antecipar crises e estouros de bolha: valuation das ações (CAPE), crédito e dívida em relação ao PIB e à renda, preço dos imóveis, emissão de moeda (base monetária do Brasil e dos EUA), estresse e recessão nos EUA e o canal de contágio dos EUA para o Brasil. Nota alta = sistema folgado (favorável); nota baixa = fragilidade alta. Mede vulnerabilidade, não a data de uma crise: bolhas podem durar anos. O gráfico vai desde 2000 (a linha amarela do Bitcoin só existe depois de 2009), então dá para ver como o termômetro se comportou em 2008.">
         {d.crisesExtra && <CrisesNote x={d.crisesExtra} score={d.pillars.crises.available ? d.pillars.crises.score : null} />}
       </PillarSection>
 
