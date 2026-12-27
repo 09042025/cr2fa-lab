@@ -126,6 +126,8 @@ test("painel complementar: CAPE com picos de 1929 e 1999, hiatos, imóveis e can
   assert.equal(x.money.length, 3); assert.ok(x.money.find((m) => m.label.includes("EUA") && m.label.includes("Base"))!.value > 30);
   assert.deepEqual(x.moneyCharts.map((c) => c.id), ["base_us", "base_br"]);
   const us = x.moneyCharts[0], brz = x.moneyCharts[1];
+  const r = crisesExtra({ BASE_RESTR_BR: mkObs("2000-01-01", 30, 30.4, (i) => 438e6 + i) }, [], null).moneyCharts;   // restrita: R$ mil → R$ bilhões
+  assert.deepEqual(r.map((c) => c.id), ["base_br_restrita"]); assert.ok(Math.abs((r[0].points[0].brl as number) - 438) < 1e-6);
   assert.ok(us.points.every((p) => p.d >= "2000-01-01")); assert.ok(brz.points.length > 100);
   const w = world(true), b0 = w.BASE_BR.find((o) => o.date >= "2000-01-01")!;
   assert.ok(Math.abs((brz.points[0].brl as number) - b0.v / 1e6) < 1e-12);                         // R$ mil → R$ bilhões (moeda original)

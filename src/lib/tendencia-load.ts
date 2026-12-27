@@ -214,5 +214,5 @@ async function build(): Promise<TendenciaOut> {
 
 /** Cache de 30 minutos: o cálculo percorre todo o histórico on-chain e dos ETFs. */
 export function loadTendencia(): Promise<Cached<TendenciaOut>> {
-  return cached<TendenciaOut>("tendencia:v18", 30 * 60, build);
+  return cached<TendenciaOut>("tendencia:v19", 30 * 60, build);
 }

@@ -75,7 +75,7 @@ function CrisesNote({ x, score }: { x: CrisesOut; score: number | null }) {
       {(x.moneyCharts ?? []).length > 0 && (
         <div>
           <MoneyCharts series={x.moneyCharts} />
-          <p className="mt-2">Fontes: Fed (FRED) para os EUA e Banco Central do Brasil (SGS 1833, que vem em R$ mil e foi convertido para bilhões). Valores nominais, sem descontar a inflação. A outra moeda é calculada pelo câmbio (R$ por US$, FRED) da data de cada ponto, então a curva convertida também reflete a variação do câmbio.</p>
+          <p className="mt-2">Fontes: Fed (FRED) para os EUA e Banco Central do Brasil (SGS 1788 na base restrita e SGS 1833 na ampliada, que vêm em R$ mil e foram convertidas para bilhões; a restrita é o painel "Base Monetária" do Banco Central). Valores nominais, sem descontar a inflação. A outra moeda é calculada pelo câmbio (R$ por US$, FRED) da data de cada ponto, então a curva convertida também reflete a variação do câmbio.</p>
         </div>
       )}
       {(x.money?.length ?? 0) > 0 && (

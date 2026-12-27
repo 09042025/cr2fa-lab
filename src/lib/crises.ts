@@ -8,11 +8,11 @@ import { parseBcb, parseMultpl } from "./crises-calc";
  */
 export const CRISIS_FRED = ["T10Y3M", "SAHMREALTIME", "NFCI", "STLFSI4", "DEXBZUS", "BAMLEMCBPIOAS", "NCBEILQ027S", "GDP", "TDSP", "QUSPAM770A", "QBRPAM770A", "QCNPAM770A", "QUSR368BIS", "QCNR368BIS", "QBRR368BIS", "QXMR368BIS", "TRESEGBRM052N", "BOGMBASE", "M2SL"] as const;
 /** SGS 29034: comprometimento de renda das famílias com o serviço da dívida (com ajuste sazonal). SGS 13762: dívida bruta do governo geral (% do PIB). SGS 1833: base monetária ampliada (saldo, fim de período). */
-export const CRISIS_BCB = { DSR_BR: 29034, DBGG_BR: 13762, BASE_BR: 1833 } as const;
+export const CRISIS_BCB = { DSR_BR: 29034, DBGG_BR: 13762, BASE_BR: 1833, BASE_RESTR_BR: 1788 } as const;
 export interface CrisisSet { series: Record<string, Obs[]>; failed: string[] }
 
 export function getCrisisSet(): Promise<Cached<CrisisSet>> {
-  return cached<CrisisSet>("crises:set:v2", 6 * 3600, async () => {
+  return cached<CrisisSet>("crises:set:v3", 6 * 3600, async () => {
     const jobs: [string, Promise<Obs[]>][] = [
       ...CRISIS_FRED.map((id): [string, Promise<Obs[]>] => [id, fredSeries(id)]),
       ...Object.entries(CRISIS_BCB).map(([k, id]): [string, Promise<Obs[]>] => [k, fetchJson<unknown>(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.${id}/dados?formato=json&dataInicial=01/01/1995`, {}, 25000).then(parseBcb)]),
