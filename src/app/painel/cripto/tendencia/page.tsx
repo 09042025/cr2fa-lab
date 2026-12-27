@@ -71,6 +71,13 @@ function CrisesNote({ x, score }: { x: CrisesOut; score: number | null }) {
           <p className="mt-1">Descontada a inflação (BIS). Alta acima de ~10% ao ano sugere boom; queda forte já é estresse. A barra mostra a intensidade; o sinal está no número.</p>
         </div>
       )}
+      {x.money.length > 0 && (
+        <div>
+          <h3 className="mb-1 text-sm font-semibold text-white">Emissão de moeda: variação em 12 meses (%)</h3>
+          <Bars rows={x.money.map((m) => ({ label: `${m.label} (${br(m.date).slice(3)})`, value: Math.abs(m.value), text: pp(m.value), hot: Math.abs(m.value) >= 20 }))} max={Math.max(20, ...x.money.map((m) => Math.abs(m.value))) * 1.1} />
+          <p className="mt-1">Base monetária = papel-moeda mais reservas dos bancos no banco central. Expansão muito rápida (a "impressão de dinheiro") alimenta inflação e bolhas de ativos; contração forte aperta a liquidez. No Brasil a moeda cresce naturalmente mais por causa da inflação. A barra mostra a intensidade; o sinal está no número.</p>
+        </div>
+      )}
       <div>
         <h3 className="mb-1 text-sm font-semibold text-white">Como um choque nos EUA chega ao Brasil</h3>
         <ul className="space-y-1.5">
@@ -413,7 +420,7 @@ export default async function TendenciaPage() {
         {d.quantumExtra && <QuantumNote x={d.quantumExtra} />}
       </PillarSection>
 
-      <PillarSection id="crises" p={d.pillars.crises} color="#f87171" weight={PILLAR_WEIGHTS.crises} unavailable="As fontes do termômetro (FRED/BIS, Banco Central e Shiller) não responderam agora." intro="Mede a fragilidade do sistema financeiro, para antecipar crises e estouros de bolha: valuation das ações (CAPE), crédito e dívida em relação ao PIB e à renda, preço dos imóveis, estresse e recessão nos EUA e o canal de contágio dos EUA para o Brasil. Nota alta = sistema folgado (favorável); nota baixa = fragilidade alta. Mede vulnerabilidade, não a data de uma crise: bolhas podem durar anos.">
+      <PillarSection id="crises" p={d.pillars.crises} color="#f87171" weight={PILLAR_WEIGHTS.crises} unavailable="As fontes do termômetro (FRED/BIS, Banco Central e Shiller) não responderam agora." intro="Mede a fragilidade do sistema financeiro, para antecipar crises e estouros de bolha: valuation das ações (CAPE), crédito e dívida em relação ao PIB e à renda, preço dos imóveis, emissão de moeda (base monetária do Brasil e dos EUA), estresse e recessão nos EUA e o canal de contágio dos EUA para o Brasil. Nota alta = sistema folgado (favorável); nota baixa = fragilidade alta. Mede vulnerabilidade, não a data de uma crise: bolhas podem durar anos.">
         {d.crisesExtra && <CrisesNote x={d.crisesExtra} score={d.pillars.crises.available ? d.pillars.crises.score : null} />}
       </PillarSection>
 

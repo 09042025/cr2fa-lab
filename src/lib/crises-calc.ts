@@ -113,6 +113,9 @@ export const SIGC = {
   stl: (x: number) => interp([[-1.2, 0.5], [0, 0], [1, -0.5], [3, -1]], x),
   emOas: (x: number) => interp([[2, 0.5], [3, 0.2], [4, -0.3], [6, -0.8], [9, -1]], x),
   brl: (chg: number) => clamp(-chg / 0.15),
+  /** Base monetária em 12 meses (%): expansão muito rápida ("impressão de dinheiro") e contração forte são fragilidade. */
+  baseUs: (x: number) => interp([[-15, -0.3], [-5, 0.1], [0, 0.3], [6, 0.3], [15, -0.4], [30, -0.9], [40, -1]], x),
+  baseBr: (x: number) => interp([[0, -0.2], [5, 0.3], [12, 0.3], [18, -0.3], [25, -0.8], [35, -1]], x),
   reserves: (chg: number) => interp([[-0.15, -0.8], [-0.05, -0.2], [0, 0.2], [0.1, 0.5]], chg),
   pct: (q: number) => 1 - 2 * q,
 };
@@ -157,6 +160,12 @@ export function crisesPillar(inp: CrisesInput): Pillar {
   defs.push(v("sahm", "Regra de Sahm (desemprego dos EUA)", G4, 1, "0 = +0,5; 0,5 ou mais = sinal de recessão (−0,8); 1 = −1", al(s.SAHMREALTIME, 40, 90), SIGC.sahm, (x) => `${nf(2)(x)} p.p.`));
   defs.push(v("nfci", "Condições financeiras dos EUA (NFCI, Fed de Chicago)", G4, 1, "−0,6 (folgadas) = +0,6; 0 (média) = −0,1; 0,5 = −0,7; 1 ou mais = −1", al(s.NFCI, 5, 21), SIGC.nfci, nf(2)));
   defs.push(v("stlfsi", "Índice de estresse financeiro (Fed de St. Louis)", G4, 0.5, "−1,2 = +0,5; 0 = 0; 1 = −0,5; 3 ou mais = −1", al(s.STLFSI4, 7, 21), SIGC.stl, nf(2)));
+  // emissão de moeda
+  const G6 = "Emissão de moeda (base monetária)";
+  const baseUs = changeObs(s.BOGMBASE, 12).map((o) => ({ ...o, v: o.v * 100 })), baseBr = changeObs(s.BASE_BR, 12).map((o) => ({ ...o, v: o.v * 100 })), m2Us = changeObs(s.M2SL, 12).map((o) => ({ ...o, v: o.v * 100 }));
+  defs.push(v("base_us", "Base monetária dos EUA (Fed): variação em 12 meses", G6, 0.75, "estável a +6% = +0,3; +15% = −0,4; +30% = −0,9; +40% ou mais = −1 (impressão de dinheiro); contração de 15% = −0,3", al(baseUs, 35, 120), SIGC.baseUs, (x) => `${pt(1)(x)}%`));
+  defs.push(v("base_br", "Base monetária ampliada do Brasil: variação em 12 meses", G6, 0.75, "+5% a +12% = +0,3 (normal em moeda com inflação); +18% = −0,3; +25% = −0,8; +35% ou mais = −1", al(baseBr, 45, 120), SIGC.baseBr, (x) => `${pt(1)(x)}%`));
+  defs.push(v("m2_us", "Oferta de moeda M2 dos EUA: variação em 12 meses", G6, 0, "informativo (o pilar de liquidez/macro já pontua o M2)", al(m2Us, 45, 120), null, (x) => `${pt(1)(x)}%`));
   // Brasil e contágio
   const brl = al(s.DEXBZUS, 1, 10);
   defs.push(v("brl", "Real frente ao dólar: variação em 90 dias", G5, 0.75, "real perdendo 15% = −1; ganhando 15% = +1 (fuga para o dólar)", brl ? rel(brl, 90) : null, SIGC.brl, fChg));
@@ -178,6 +187,7 @@ export interface CrisesExtra {
   cape: { now: number; date: string; mean: number; peak1929: { v: number; date: string } | null; peak1999: { v: number; date: string } | null } | null;
   gaps: { label: string; value: number; date: string }[];
   houses: { label: string; value: number; date: string }[];
+  money: { label: string; value: number; date: string }[];
   shock: { title: string; text: string; value: string | null }[];
   risk: string | null;
   sources: string[]; diag: string[];
@@ -192,6 +202,8 @@ export function crisesExtra(s: Record<string, Obs[]>, failed: string[], score: n
   const gaps: CrisesExtra["gaps"] = [], houses: CrisesExtra["houses"] = [];
   for (const [label, code] of [["EUA", "QUSPAM770A"], ["Brasil", "QBRPAM770A"], ["China", "QCNPAM770A"]] as const) { const g = last(s[code]?.length ? creditGap(s[code]) : []); if (g) gaps.push({ label, value: g.v, date: g.date }); }
   for (const [label, code] of [["Brasil", "QBRR368BIS"], ["Zona do euro", "QXMR368BIS"], ["EUA", "QUSR368BIS"], ["China", "QCNR368BIS"]] as const) { const h = last(s[code]); if (h) houses.push({ label, value: h.v, date: h.date }); }
+  const money: CrisesExtra["money"] = [];
+  for (const [label, code] of [["Base monetária dos EUA", "BOGMBASE"], ["Base monetária ampliada do Brasil", "BASE_BR"], ["M2 dos EUA", "M2SL"]] as const) { const m = last(changeObs(s[code], 12)); if (m) money.push({ label, value: m.v * 100, date: m.date }); }
   const fx = s.DEXBZUS, fxLast = last(fx);
   let fxText: string | null = null;
   if (fx && fxLast) { const t = dayOf(fxLast.date) - 90; let ref: Obs | null = null; for (const o of fx) { if (dayOf(o.date) <= t) ref = o; else break; } if (ref) fxText = `real ${fxLast.v > ref.v ? "perdeu" : "ganhou"} ${nf(1)(Math.abs(fxLast.v / ref.v - 1) * 100)}% em 90 dias (R$ ${nf(2)(fxLast.v)} por dólar)`; }
@@ -206,5 +218,5 @@ export function crisesExtra(s: Record<string, Obs[]>, failed: string[], score: n
   const diag: string[] = [];
   if (failed.length) diag.push(`Sem resposta agora: ${failed.join(", ")}. As variáveis que dependem delas saem da conta e reduzem a confiança.`);
   const src = ["FRED/BIS", ...(s.DSR_BR || s.DBGG_BR ? ["Banco Central do Brasil"] : []), ...(s.CAPE ? ["Shiller (multpl)"] : [])];
-  return { cape, gaps, houses, shock, risk: riskLabel(score), sources: src, diag };
+  return { cape, gaps, houses, money, shock, risk: riskLabel(score), sources: src, diag };
 }
