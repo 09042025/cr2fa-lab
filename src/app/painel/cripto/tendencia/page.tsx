@@ -37,6 +37,31 @@ function Bars({ rows, max }: { rows: { label: string; value: number; text: strin
   );
 }
 
+function MoneyChart({ title, unit, color, points }: { title: string; unit: string; color: string; points: [string, number][] }) {
+  const W = 640, H = 210, L = 58, R = 12, T = 12, B = 26;
+  const t0 = Date.parse(`${points[0][0]}T00:00:00Z`), t1 = Date.parse(`${points[points.length - 1][0]}T00:00:00Z`);
+  const max = Math.max(...points.map((p) => p[1])) * 1.05;
+  const x = (d: string) => L + ((Date.parse(`${d}T00:00:00Z`) - t0) / Math.max(1, t1 - t0)) * (W - L - R);
+  const y = (v: number) => T + (1 - v / max) * (H - T - B);
+  const path = points.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)} ${y(p[1]).toFixed(1)}`).join("");
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * max);
+  const years: number[] = []; for (let yr = new Date(t0).getUTCFullYear() + 1; yr <= new Date(t1).getUTCFullYear(); yr++) if (yr % 5 === 0) years.push(yr);
+  const lehman = "2008-09-15", last = points[points.length - 1];
+  return (
+    <div>
+      <h3 className="mb-1 text-sm font-semibold text-white">{title}</h3>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-lg bg-black" role="img" aria-label={title}>
+        {yTicks.map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="#1f2937" /><text x={L - 6} y={y(v) + 3} textAnchor="end" fontSize="10" fill="#94a3b8">{nb(v)}</text></g>)}
+        {years.map((yr) => <g key={yr}><line x1={x(`${yr}-01-01`)} x2={x(`${yr}-01-01`)} y1={T} y2={H - B} stroke="#111827" /><text x={x(`${yr}-01-01`)} y={H - 8} textAnchor="middle" fontSize="10" fill="#94a3b8">{yr}</text></g>)}
+        {lehman >= points[0][0] && <g><line x1={x(lehman)} x2={x(lehman)} y1={T} y2={H - B} stroke="#f87171" strokeDasharray="3 3" /><text x={x(lehman) + 3} y={T + 10} fontSize="10" fill="#f87171">Lehman 2008</text></g>}
+        <path d={path} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" />
+        <circle cx={x(last[0])} cy={y(last[1])} r="3" fill={color} />
+      </svg>
+      <p className="mt-1">Último dado ({br(last[0]).slice(3)}): <b className="text-white">{unit.startsWith("R$") ? "R$" : "US$"} {nb(last[1])} bilhões</b>. Eixo em {unit}, desde 2000.</p>
+    </div>
+  );
+}
+
 function CrisesNote({ x, score }: { x: CrisesOut; score: number | null }) {
   const pp = (v: number) => `${v >= 0 ? "+" : "−"}${nb(Math.abs(v), 1)}`;
   const c = x.cape;
@@ -69,6 +94,13 @@ function CrisesNote({ x, score }: { x: CrisesOut; score: number | null }) {
           <h3 className="mb-1 text-sm font-semibold text-white">Preço real dos imóveis em 12 meses (%)</h3>
           <Bars rows={x.houses.map((h) => ({ label: `${h.label} (${br(h.date).slice(3)})`, value: Math.abs(h.value), text: `${pp(h.value)}`, hot: h.value >= 10 || h.value <= -8 }))} max={Math.max(12, ...x.houses.map((h) => Math.abs(h.value))) * 1.1} />
           <p className="mt-1">Descontada a inflação (BIS). Alta acima de ~10% ao ano sugere boom; queda forte já é estresse. A barra mostra a intensidade; o sinal está no número.</p>
+        </div>
+      )}
+      {(x.moneyCharts ?? []).length > 0 && (
+        <div className="space-y-3">
+          <h3 className="text-sm font-semibold text-white">Evolução da base monetária</h3>
+          {(x.moneyCharts ?? []).map((c) => <MoneyChart key={c.id} {...c} />)}
+          <p>Fontes: Fed (FRED) para os EUA e Banco Central do Brasil (SGS 1833, que vem em R$ mil e foi convertido para bilhões). Os valores são nominais, sem descontar a inflação.</p>
         </div>
       )}
       {(x.money?.length ?? 0) > 0 && (
@@ -212,7 +244,7 @@ function PillarSection({ id, p, intro, color, weight, children, noChart, unavail
               <p className="text-xs text-muted">Confiança dos dados: {p.confidence}% do peso das variáveis com dado. Última data: {p.lastDate ? br(p.lastDate) : "—"}.</p>
             </div>
           </div>
-          {!noChart && <div className="mt-3"><TrendChart dates={p.chart.dates} price={p.chart.price} lines={[{ id: id, label: p.title, color, values: p.chart.score }]} defaultDays={id === "etf" ? 0 : 1095} smoothWin={id === "etf" ? 5 : 3} /></div>}
+          {!noChart && <div className="mt-3"><TrendChart dates={p.chart.dates} price={p.chart.price} lines={[{ id: id, label: p.title, color, values: p.chart.score }]} defaultDays={id === "etf" || id === "crises" ? 0 : 1095} smoothWin={id === "etf" ? 5 : 3} /></div>}
           <h3 className="mb-1 mt-4 text-sm font-semibold">Variáveis avaliadas</h3>
           <DataGrid mCols={4} template="minmax(0,2fr) minmax(0,0.9fr) minmax(0,0.9fr) minmax(0,0.9fr) minmax(0,0.8fr) minmax(0,0.45fr) minmax(0,2.2fr)"
             cols={[{ label: "Variável" }, { label: "Valor atual" }, { label: "Há 7 dias" }, { label: "Há 30 dias" }, { label: "Sinal" }, { label: "Peso" }, { label: "Regra", wide: true }]}
@@ -420,7 +452,7 @@ export default async function TendenciaPage() {
         {d.quantumExtra && <QuantumNote x={d.quantumExtra} />}
       </PillarSection>
 
-      <PillarSection id="crises" p={d.pillars.crises} color="#f87171" weight={PILLAR_WEIGHTS.crises} unavailable="As fontes do termômetro (FRED/BIS, Banco Central e Shiller) não responderam agora." intro="Mede a fragilidade do sistema financeiro, para antecipar crises e estouros de bolha: valuation das ações (CAPE), crédito e dívida em relação ao PIB e à renda, preço dos imóveis, emissão de moeda (base monetária do Brasil e dos EUA), estresse e recessão nos EUA e o canal de contágio dos EUA para o Brasil. Nota alta = sistema folgado (favorável); nota baixa = fragilidade alta. Mede vulnerabilidade, não a data de uma crise: bolhas podem durar anos.">
+      <PillarSection id="crises" p={d.pillars.crises} color="#f87171" weight={PILLAR_WEIGHTS.crises} unavailable="As fontes do termômetro (FRED/BIS, Banco Central e Shiller) não responderam agora." intro="Mede a fragilidade do sistema financeiro, para antecipar crises e estouros de bolha: valuation das ações (CAPE), crédito e dívida em relação ao PIB e à renda, preço dos imóveis, emissão de moeda (base monetária do Brasil e dos EUA), estresse e recessão nos EUA e o canal de contágio dos EUA para o Brasil. Nota alta = sistema folgado (favorável); nota baixa = fragilidade alta. Mede vulnerabilidade, não a data de uma crise: bolhas podem durar anos. O gráfico vai desde 2000 (a linha amarela do Bitcoin só existe depois de 2009), então dá para ver como o termômetro se comportou em 2008.">
         {d.crisesExtra && <CrisesNote x={d.crisesExtra} score={d.pillars.crises.available ? d.pillars.crises.score : null} />}
       </PillarSection>
 
