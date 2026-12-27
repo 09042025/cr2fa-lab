@@ -125,11 +125,16 @@ test("painel complementar: CAPE com picos de 1929 e 1999, hiatos, imóveis e can
   assert.match(x.shock[0].value ?? "", /real perdeu .*% em 90 dias/); assert.match(x.shock[1].value ?? "", /8,00 p\.p\./); assert.match(x.shock[3].value ?? "", /92,0% do PIB/);
   assert.equal(x.money.length, 3); assert.ok(x.money.find((m) => m.label.includes("EUA") && m.label.includes("Base"))!.value > 30);
   assert.deepEqual(x.moneyCharts.map((c) => c.id), ["base_us", "base_br"]);
-  const us = x.moneyCharts[0], br = x.moneyCharts[1];
-  assert.ok(us.points.every(([d]) => d >= "2000-01-01")); assert.ok(br.points.length > 100);
-  assert.ok(Math.abs(br.points[0][1] - (world(true).BASE_BR.find((o) => o.date >= "2000-01-01")!.v / 1e6)) < 1e-12);   // R$ mil → R$ bilhões
+  const us = x.moneyCharts[0], brz = x.moneyCharts[1];
+  assert.ok(us.points.every((p) => p.d >= "2000-01-01")); assert.ok(brz.points.length > 100);
+  const w = world(true), b0 = w.BASE_BR.find((o) => o.date >= "2000-01-01")!;
+  assert.ok(Math.abs((brz.points[0].brl as number) - b0.v / 1e6) < 1e-12);                         // R$ mil → R$ bilhões (moeda original)
+  const fx = (date: string) => w.DEXBZUS.filter((o) => o.date <= date).pop()?.v ?? null;           // câmbio vigente na data
+  const p15 = brz.points.find((p) => p.d >= "2012-01-01")!, f15 = fx(p15.d)!;
+  assert.ok(Math.abs((p15.usd as number) - (p15.brl as number) / f15) < 1e-9);                      // R$ → US$ pelo câmbio da data
+  assert.equal(brz.points[0].usd, null);                                                            // antes do câmbio existir: indisponível, nunca zero
   const mil = crisesExtra({ BOGMBASE: mkObs("2000-01-01", 30, 30.4, (i) => 5_000_000 + i) }, [], null).moneyCharts[0];       // série em milhões de dólares → bilhões
-  assert.ok(mil.points[0][1] > 4999 && mil.points[0][1] < 5001);
+  assert.ok((mil.points[0].usd as number) > 4999 && (mil.points[0].usd as number) < 5001); assert.equal(mil.points[0].brl, null);
   assert.equal(x.risk, "fragilidade muito alta"); assert.match(x.diag[0], /GDP/);
   const empty = crisesExtra({}, [], null); assert.equal(empty.cape, null); assert.equal(empty.money.length, 0); assert.equal(empty.moneyCharts.length, 0); assert.equal(empty.shock.filter((s) => s.value !== null).length, 0); assert.equal(empty.risk, null);
 });
