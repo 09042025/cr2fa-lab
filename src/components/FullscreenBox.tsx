@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 /** Envolve um gráfico e dá o botão "Tela cheia". Usa uma camada que cobre a tela (funciona também no iPhone, que não tem a API de tela cheia para divs). Esc ou "Fechar" volta. */
-export default function FullscreenBox({ children }: { children: ReactNode }) {
+export default function FullscreenBox({ children }: { children: ReactNode | ((full: boolean) => ReactNode) }) {
   const [on, setOn] = useState(false);
   useEffect(() => {
     if (!on) return;
@@ -18,7 +18,7 @@ export default function FullscreenBox({ children }: { children: ReactNode }) {
         <div className="mb-1 flex justify-end">
           <button type="button" onClick={() => setOn(!on)} className="rounded-md border border-line px-2 py-1 text-[11px] text-muted hover:text-white">{on ? "✕ Fechar tela cheia" : "⛶ Tela cheia"}</button>
         </div>
-        {children}
+        {typeof children === "function" ? children(on) : children}
       </div>
     </div>
   );
