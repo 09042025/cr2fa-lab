@@ -214,6 +214,7 @@ export function crisesExtra(s: Record<string, Obs[]>, failed: string[], score: n
   const pts = (o: Obs[] | undefined, native: "usd" | "brl", div: number) => (o ?? []).filter((x) => x.date >= "2000-01-01").map((x) => { const v = x.v / div, fx = fxAt(x.date); return { d: x.date, usd: native === "usd" ? v : fx ? v / fx : null, brl: native === "brl" ? v : fx ? v * fx : null }; });
   const moneyCharts: CrisesExtra["moneyCharts"] = [
     { id: "base_us", title: "Base monetária dos EUA", color: "#60a5fa", points: pts(s.BOGMBASE, "usd", usDiv) },
+    { id: "base_br_restrita", title: "Base monetária (restrita) do Brasil: papel-moeda e reservas dos bancos", color: "#facc15", points: pts(s.BASE_RESTR_BR, "brl", 1e6) },
     { id: "base_br", title: "Base monetária ampliada do Brasil", color: "#4ade80", points: pts(s.BASE_BR, "brl", 1e6) },
   ].filter((c) => c.points.length > 1);
   const fx = s.DEXBZUS, fxLast = last(fx);
