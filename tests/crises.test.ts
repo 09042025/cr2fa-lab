@@ -124,8 +124,14 @@ test("painel complementar: CAPE com picos de 1929 e 1999, hiatos, imóveis e can
   assert.equal(x.houses.find((h) => h.label === "China")!.value, -9);
   assert.match(x.shock[0].value ?? "", /real perdeu .*% em 90 dias/); assert.match(x.shock[1].value ?? "", /8,00 p\.p\./); assert.match(x.shock[3].value ?? "", /92,0% do PIB/);
   assert.equal(x.money.length, 3); assert.ok(x.money.find((m) => m.label.includes("EUA") && m.label.includes("Base"))!.value > 30);
+  assert.deepEqual(x.moneyCharts.map((c) => c.id), ["base_us", "base_br"]);
+  const us = x.moneyCharts[0], br = x.moneyCharts[1];
+  assert.ok(us.points.every(([d]) => d >= "2000-01-01")); assert.ok(br.points.length > 100);
+  assert.ok(Math.abs(br.points[0][1] - (world(true).BASE_BR.find((o) => o.date >= "2000-01-01")!.v / 1e6)) < 1e-12);   // R$ mil → R$ bilhões
+  const mil = crisesExtra({ BOGMBASE: mkObs("2000-01-01", 30, 30.4, (i) => 5_000_000 + i) }, [], null).moneyCharts[0];       // série em milhões de dólares → bilhões
+  assert.ok(mil.points[0][1] > 4999 && mil.points[0][1] < 5001);
   assert.equal(x.risk, "fragilidade muito alta"); assert.match(x.diag[0], /GDP/);
-  const empty = crisesExtra({}, [], null); assert.equal(empty.cape, null); assert.equal(empty.money.length, 0); assert.equal(empty.shock.filter((s) => s.value !== null).length, 0); assert.equal(empty.risk, null);
+  const empty = crisesExtra({}, [], null); assert.equal(empty.cape, null); assert.equal(empty.money.length, 0); assert.equal(empty.moneyCharts.length, 0); assert.equal(empty.shock.filter((s) => s.value !== null).length, 0); assert.equal(empty.risk, null);
 });
 
 test("pesos: o termômetro de crises entra na média da nota final", () => { assert.equal(PILLAR_WEIGHTS.crises, 0.12); });

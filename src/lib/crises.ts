@@ -12,7 +12,7 @@ export const CRISIS_BCB = { DSR_BR: 29034, DBGG_BR: 13762, BASE_BR: 1833 } as co
 export interface CrisisSet { series: Record<string, Obs[]>; failed: string[] }
 
 export function getCrisisSet(): Promise<Cached<CrisisSet>> {
-  return cached<CrisisSet>("crises:set:v1", 6 * 3600, async () => {
+  return cached<CrisisSet>("crises:set:v2", 6 * 3600, async () => {
     const jobs: [string, Promise<Obs[]>][] = [
       ...CRISIS_FRED.map((id): [string, Promise<Obs[]>] => [id, fredSeries(id)]),
       ...Object.entries(CRISIS_BCB).map(([k, id]): [string, Promise<Obs[]>] => [k, fetchJson<unknown>(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.${id}/dados?formato=json&dataInicial=01/01/1995`, {}, 25000).then(parseBcb)]),

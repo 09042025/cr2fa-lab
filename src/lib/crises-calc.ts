@@ -188,6 +188,8 @@ export interface CrisesExtra {
   gaps: { label: string; value: number; date: string }[];
   houses: { label: string; value: number; date: string }[];
   money: { label: string; value: number; date: string }[];
+  /** Evolução do nível das bases monetárias desde 2000: EUA em bilhões de dólares, Brasil em bilhões de reais. */
+  moneyCharts: { id: string; title: string; unit: string; color: string; points: [string, number][] }[];
   shock: { title: string; text: string; value: string | null }[];
   risk: string | null;
   sources: string[]; diag: string[];
@@ -204,6 +206,13 @@ export function crisesExtra(s: Record<string, Obs[]>, failed: string[], score: n
   for (const [label, code] of [["Brasil", "QBRR368BIS"], ["Zona do euro", "QXMR368BIS"], ["EUA", "QUSR368BIS"], ["China", "QCNR368BIS"]] as const) { const h = last(s[code]); if (h) houses.push({ label, value: h.v, date: h.date }); }
   const money: CrisesExtra["money"] = [];
   for (const [label, code] of [["Base monetária dos EUA", "BOGMBASE"], ["Base monetária ampliada do Brasil", "BASE_BR"], ["M2 dos EUA", "M2SL"]] as const) { const m = last(changeObs(s[code], 12)); if (m) money.push({ label, value: m.v * 100, date: m.date }); }
+  // FRED BOGMBASE vem em bilhões ou milhões de dólares conforme a versão da série: acima de 100.000 só pode ser milhões. SGS 1833 vem em R$ mil.
+  const usLast = last(s.BOGMBASE)?.v ?? 0, usDiv = usLast > 100000 ? 1000 : 1;
+  const lvl = (o: Obs[] | undefined, div: number): [string, number][] => (o ?? []).filter((x) => x.date >= "2000-01-01").map((x) => [x.date, x.v / div]);
+  const moneyCharts: CrisesExtra["moneyCharts"] = [
+    { id: "base_us", title: "Base monetária dos EUA (US$ bilhões)", unit: "US$ bi", color: "#60a5fa", points: lvl(s.BOGMBASE, usDiv) },
+    { id: "base_br", title: "Base monetária ampliada do Brasil (R$ bilhões)", unit: "R$ bi", color: "#4ade80", points: lvl(s.BASE_BR, 1e6) },
+  ].filter((c) => c.points.length > 1);
   const fx = s.DEXBZUS, fxLast = last(fx);
   let fxText: string | null = null;
   if (fx && fxLast) { const t = dayOf(fxLast.date) - 90; let ref: Obs | null = null; for (const o of fx) { if (dayOf(o.date) <= t) ref = o; else break; } if (ref) fxText = `real ${fxLast.v > ref.v ? "perdeu" : "ganhou"} ${nf(1)(Math.abs(fxLast.v / ref.v - 1) * 100)}% em 90 dias (R$ ${nf(2)(fxLast.v)} por dólar)`; }
@@ -218,5 +227,5 @@ export function crisesExtra(s: Record<string, Obs[]>, failed: string[], score: n
   const diag: string[] = [];
   if (failed.length) diag.push(`Sem resposta agora: ${failed.join(", ")}. As variáveis que dependem delas saem da conta e reduzem a confiança.`);
   const src = ["FRED/BIS", ...(s.DSR_BR || s.DBGG_BR ? ["Banco Central do Brasil"] : []), ...(s.CAPE ? ["Shiller (multpl)"] : [])];
-  return { cape, gaps, houses, money, shock, risk: riskLabel(score), sources: src, diag };
+  return { cape, gaps, houses, money, moneyCharts, shock, risk: riskLabel(score), sources: src, diag };
 }
