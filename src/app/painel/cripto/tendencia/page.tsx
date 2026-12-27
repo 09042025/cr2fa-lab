@@ -10,6 +10,7 @@ import { BAND_LEGEND, buildResumo } from "@/lib/tendencia-resumo";
 import type { CrisesOut, DerivExtra, MacroExtra, QuantumExtra } from "@/lib/tendencia-load";
 import { DataGrid, type GridRow } from "@/components/DataGrid";
 import MoneyCharts from "@/components/MoneyCharts";
+import FullscreenBox from "@/components/FullscreenBox";
 import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -219,7 +220,7 @@ function PillarSection({ id, p, intro, color, weight, children, noChart, unavail
               <p className="text-xs text-muted">Confiança dos dados: {p.confidence}% do peso das variáveis com dado. Última data: {p.lastDate ? br(p.lastDate) : "—"}.</p>
             </div>
           </div>
-          {!noChart && <div className="mt-3"><TrendChart dates={p.chart.dates} price={p.chart.price} lines={[{ id: id, label: p.title, color, values: p.chart.score }]} defaultDays={id === "etf" || id === "crises" ? 0 : 1095} smoothWin={id === "etf" ? 5 : 3} /></div>}
+          {!noChart && <div className="mt-3"><FullscreenBox><TrendChart dates={p.chart.dates} price={p.chart.price} lines={[{ id: id, label: p.title, color, values: p.chart.score }]} defaultDays={id === "etf" || id === "crises" ? 0 : 1095} smoothWin={id === "etf" ? 5 : 3} /></FullscreenBox></div>}
           <h3 className="mb-1 mt-4 text-sm font-semibold">Variáveis avaliadas</h3>
           <DataGrid mCols={4} template="minmax(0,2fr) minmax(0,0.9fr) minmax(0,0.9fr) minmax(0,0.9fr) minmax(0,0.8fr) minmax(0,0.45fr) minmax(0,2.2fr)"
             cols={[{ label: "Variável" }, { label: "Valor atual" }, { label: "Há 7 dias" }, { label: "Há 30 dias" }, { label: "Sinal" }, { label: "Peso" }, { label: "Regra", wide: true }]}
@@ -391,7 +392,7 @@ export default async function TendenciaPage() {
         </div>
         <div className="mt-4">
           <h3 className="mb-1 text-sm font-semibold">Os oito pilares e a síntese desde o início do Bitcoin</h3>
-          <TrendChart dates={f.dates} price={f.price} defaultDays={0} smoothWin={7} thin corrWinner lines={[
+          <FullscreenBox><TrendChart dates={f.dates} price={f.price} defaultDays={0} smoothWin={7} thin corrWinner lines={[
             { id: "total", label: "Bitcoin Intelligence", color: "#f8fafc", values: f.series.total, width: 2.6 },
             { id: "chain", label: "On-chain", color: "#38bdf8", values: f.series.chain, width: 1.6 },
             { id: "ta", label: "Análise técnica", color: "#a78bfa", values: f.series.ta },
@@ -401,7 +402,7 @@ export default async function TendenciaPage() {
             { id: "macro", label: "Macro", color: "#14b8a6", values: f.series.macro },
             { id: "quantum", label: "Pós-quântico", color: "#a3e635", values: f.series.quantum },
             { id: "crises", label: "Crises e bolhas", color: "#f87171", values: f.series.crises },
-          ]} />
+          ]} /></FullscreenBox>
           <p className="mt-2 text-[11px] text-muted">Histórico completo ({f.dates.length ? br(f.dates[0]) : "—"} em diante; antes de 2018 o gráfico mostra um ponto a cada 3 dias). Cada pilar começa quando seus dados começam (ETFs: {first.length ? br(first[0]) : "—"}, início dos fundos spot nos EUA); em cada data a síntese usa só os pilares que já têm dado, com os pesos redistribuídos, e só aparece quando eles somam pelo menos 50% do peso. Por isso o começo da linha branca depende de quando os pilares passam a existir. "Maior correlação com o preço" é o pilar cuja nota mais acompanha o preço do BTC (correlação de Pearson, nível) dentro do período escolhido; é descritivo e não prova causalidade. Faixas: 0–20 baixa forte · 20–40 baixa · 40–60 neutra · 60–80 alta · 80–100 alta forte.</p>
         </div>
       </section>

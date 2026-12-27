@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import FullscreenBox from "@/components/FullscreenBox";
 
 export interface MoneyPoint { d: string; usd: number | null; brl: number | null }
 export interface MoneySeries { id: string; title: string; color: string; points: MoneyPoint[] }
@@ -7,6 +8,8 @@ type Cur = "usd" | "brl";
 const nb = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const mmYYYY = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const sym = (c: Cur) => (c === "usd" ? "US$" : "R$");
+/** valores vêm em bilhões; a partir de 1.000 bilhões mostra em trilhões */
+const money = (v: number, c: Cur) => (Math.abs(v) >= 1000 ? `${sym(c)} ${nb(v / 1000, 2)} trilhões` : `${sym(c)} ${nb(v)} bilhões`);
 const W = 640, H = 250, L = 58, R = 12, T = 14, B = 28;
 
 function Chart({ s, cur }: { s: MoneySeries; cur: Cur }) {
@@ -80,7 +83,7 @@ function Chart({ s, cur }: { s: MoneySeries; cur: Cur }) {
   const btn = "rounded-md border border-line px-2 py-1 text-[11px] text-muted hover:text-white";
   return (
     <div>
-      <h3 className="mb-1 text-sm font-semibold text-white">{s.title.replace(/\(.*\)/, "").trim()} <span className="font-normal text-muted">({sym(cur)} bilhões)</span></h3>
+      <h3 className="mb-1 text-sm font-semibold text-white">{s.title.replace(/\(.*\)/, "").trim()} <span className="font-normal text-muted">({sym(cur)} {hi >= 1000 ? "trilhões" : "bilhões"})</span></h3>
       <div className="mb-1 flex flex-wrap items-center gap-1">
         <button type="button" className={btn} onClick={() => setView([0, N - 1])}>Tudo</button>
         <button type="button" className={btn} onClick={() => setRange(yearsBack(10), pts[last].d)}>10 anos</button>
@@ -93,11 +96,11 @@ function Chart({ s, cur }: { s: MoneySeries; cur: Cur }) {
         {showI !== null && showV !== null ? (
           <>
             <span className="text-muted">Total em circulação em {mmYYYY(pts[showI].d)}{hi2 === null ? " (último)" : ""}:</span>
-            <b style={{ color: s.color }}>{sym(cur)} {nb(showV)} bilhões</b>
+            <b style={{ color: s.color }}>{money(showV, cur)}</b>
             {chg !== null && v0 !== null && v1 !== null && (
               <span className="text-muted">
-                · no início da janela ({mmYYYY(pts[i0].d)}): {sym(cur)} {nb(v0)} bi · impresso na janela:{" "}
-                <b className={chg >= 0 ? "text-up" : "text-down"}>{chg >= 0 ? "+" : "−"}{sym(cur)} {nb(Math.abs(v1 - v0))} bi ({chg >= 0 ? "+" : "−"}{nb(Math.abs(chg) * 100, 1)}%)</b>
+                · no início da janela ({mmYYYY(pts[i0].d)}): {money(v0, cur)} · impresso na janela:{" "}
+                <b className={chg >= 0 ? "text-up" : "text-down"}>{chg >= 0 ? "+" : "−"}{money(Math.abs(v1 - v0), cur)} ({chg >= 0 ? "+" : "−"}{nb(Math.abs(chg) * 100, 1)}%)</b>
                 {v1 > 0 && v1 > v0 ? ` · ${nb(((v1 - v0) / v1) * 100, 0)}% do total atual foi criado nesta janela` : ""}
               </span>
             )}
@@ -106,7 +109,7 @@ function Chart({ s, cur }: { s: MoneySeries; cur: Cur }) {
       </div>
       <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="w-full select-none rounded-lg bg-black" style={{ touchAction: "pan-y", cursor: "crosshair" }} role="img" aria-label={s.title}
         onPointerDown={onPD} onPointerMove={onPM} onPointerUp={onPU} onPointerLeave={() => { onPU(); setHover(null); }} onDoubleClick={() => setView([0, N - 1])}>
-        {yTicks.map((v, k) => <g key={k}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="#1f2937" /><text x={L - 6} y={y(v) + 3} textAnchor="end" fontSize="10" fill="#94a3b8">{nb(v)}</text></g>)}
+        {yTicks.map((v, k) => <g key={k}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="#1f2937" /><text x={L - 6} y={y(v) + 3} textAnchor="end" fontSize="10" fill="#94a3b8">{hi >= 1000 ? nb(v / 1000, 1) : nb(v)}</text></g>)}
         {xt.map((i) => <g key={i}><line x1={x(i)} x2={x(i)} y1={T} y2={H - B} stroke="#111827" /><text x={x(i)} y={H - 9} textAnchor="middle" fontSize="10" fill="#94a3b8">{span > 60 ? pts[i].d.slice(0, 4) : mmYYYY(pts[i].d)}</text></g>)}
         {lehman >= a && lehman <= b && <g><line x1={x(lehman)} x2={x(lehman)} y1={T} y2={H - B} stroke="#f87171" strokeDasharray="3 3" /><text x={x(lehman) + 3} y={T + 10} fontSize="10" fill="#f87171">Lehman 2008</text></g>}
         <path d={d} fill="none" stroke={s.color} strokeWidth="2" strokeLinejoin="round" />
@@ -131,7 +134,7 @@ export default function MoneyCharts({ series }: { series: MoneySeries[] }) {
         <span className="text-[11px] text-muted">Moeda dos dois gráficos:</span>
         {tab("usd", "Dólares (US$)")}{tab("brl", "Reais (R$)")}
       </div>
-      {ok.map((s) => <Chart key={s.id} s={s} cur={has(cur) ? cur : cur === "usd" ? "brl" : "usd"} />)}
+      {ok.map((s) => <FullscreenBox key={s.id}><Chart s={s} cur={has(cur) ? cur : cur === "usd" ? "brl" : "usd"} /></FullscreenBox>)}
     </div>
   );
 }
