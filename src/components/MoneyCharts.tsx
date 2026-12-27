@@ -92,10 +92,15 @@ function Chart({ s, cur }: { s: MoneySeries; cur: Cur }) {
       <div className="mb-1 flex min-h-[28px] flex-wrap items-center gap-x-3 rounded-md bg-black px-3 py-1 text-xs">
         {showI !== null && showV !== null ? (
           <>
-            <span className="text-muted">{mmYYYY(pts[showI].d)}{hi2 === null ? " (último)" : ""}</span>
+            <span className="text-muted">Total em circulação em {mmYYYY(pts[showI].d)}{hi2 === null ? " (último)" : ""}:</span>
             <b style={{ color: s.color }}>{sym(cur)} {nb(showV)} bilhões</b>
-            {chg !== null && <span className={chg >= 0 ? "text-up" : "text-down"}>{chg >= 0 ? "+" : "−"}{nb(Math.abs(chg) * 100, 1)}% desde {mmYYYY(pts[i0].d)}</span>}
-            {chg !== null && <span className="text-muted">(janela {mmYYYY(pts[i0].d)} a {mmYYYY(pts[endI as number].d)})</span>}
+            {chg !== null && v0 !== null && v1 !== null && (
+              <span className="text-muted">
+                · no início da janela ({mmYYYY(pts[i0].d)}): {sym(cur)} {nb(v0)} bi · impresso na janela:{" "}
+                <b className={chg >= 0 ? "text-up" : "text-down"}>{chg >= 0 ? "+" : "−"}{sym(cur)} {nb(Math.abs(v1 - v0))} bi ({chg >= 0 ? "+" : "−"}{nb(Math.abs(chg) * 100, 1)}%)</b>
+                {v1 > 0 && v1 > v0 ? ` · ${nb(((v1 - v0) / v1) * 100, 0)}% do total atual foi criado nesta janela` : ""}
+              </span>
+            )}
           </>
         ) : <span className="text-muted">sem dado nesta moeda</span>}
       </div>
