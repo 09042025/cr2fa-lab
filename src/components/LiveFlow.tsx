@@ -1,5 +1,4 @@
 "use client";
-import FullscreenBox from "@/components/FullscreenBox";
 import { useLiveFlow } from "./liveFlowStore";
 import { BUCKETS, imbalance, blendFlow, liveFinal, type ServerScores } from "@/lib/live-flow";
 import { TrendChart, TrendGauge } from "./TrendChart";
@@ -35,7 +34,7 @@ export function LiveFlowPanel({ structural }: { structural: number | null }) {
         })} />
       <h4 className="mb-1 mt-3 text-xs font-semibold">Nota ao vivo (0 a 100) desde que a página abriu</h4>
       {s.history.length < 2 ? <p className="rounded-md bg-black p-3 text-[11px] text-muted">O gráfico aparece depois de alguns segundos de dados ao vivo.</p> : (
-        <FullscreenBox><TrendChart live defaultDays={0} smoothWin={1} dates={s.history.map((h) => new Date(h.t).toISOString())} price={s.history.map((h) => h.price)} lines={[{ id: "live", label: "Nota ao vivo", color: "#f8fafc", width: 2.4, values: s.history.map((h) => h.score) }]} /></FullscreenBox>
+        <TrendChart live defaultDays={0} smoothWin={1} dates={s.history.map((h) => new Date(h.t).toISOString())} price={s.history.map((h) => h.price)} lines={[{ id: "live", label: "Nota ao vivo", color: "#f8fafc", width: 2.4, values: s.history.map((h) => h.score) }]} />
       )}
       <p className="mt-1 text-[11px] text-muted">Acima de 60 = fluxo comprador; abaixo de 40 = fluxo vendedor; 50 = neutro. Um ponto a cada 10 segundos; use os botões de zoom e tela cheia como nos outros gráficos.</p>
       <h4 className="mb-1 mt-3 text-xs font-semibold">Indicadores ao vivo e como pontuam</h4>

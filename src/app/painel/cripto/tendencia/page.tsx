@@ -9,9 +9,11 @@ import LiqPanel from "@/components/LiqPanel";
 import { BAND_LEGEND, buildResumo } from "@/lib/tendencia-resumo";
 import type { CrisesOut, DerivExtra, MacroExtra, QuantumExtra } from "@/lib/tendencia-load";
 import type { ValidationOut } from "@/lib/validation-calc";
+import type { CyclesOut } from "@/lib/cycles-calc";
+import { HALVINGS } from "@/lib/cycles-calc";
+import CycleChart from "@/components/CycleChart";
 import { DataGrid, type GridRow } from "@/components/DataGrid";
 import MoneyCharts from "@/components/MoneyCharts";
-import FullscreenBox from "@/components/FullscreenBox";
 import { DataStatus, Disclaimer, Locked, PageTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -289,6 +291,63 @@ function ValidationPanel({ v }: { v: ValidationOut }) {
   );
 }
 
+const dBR = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+const mBR = (d: string) => `${d.slice(5, 7)}/${d.slice(0, 4)}`;
+const usdP = (v: number) => `US$ ${v.toLocaleString("pt-BR", { maximumFractionDigits: v < 1 ? 2 : 0 })}`;
+
+/** Ciclos do Bitcoin: fases de bull e bear desde o início e uma projeção só por tempo. Descritivo em retrospecto; a projeção é hipótese. */
+function CyclesPanel({ c, dates, price }: { c: CyclesOut; dates: string[]; price: (number | null)[] }) {
+  const pr = c.projection;
+  const lastEnd = c.phases.reduce((m, p) => (p.to > m ? p.to : m), c.asOf);
+  const extendTo = new Date(Date.parse(`${lastEnd}T00:00:00Z`) + 120 * 86400000).toISOString().slice(0, 10);
+  const halv = [...HALVINGS, ...(pr ? [pr.halving5] : [])];
+  const th = "px-2 py-1 text-left font-medium text-muted";
+  const done = c.rows.filter((r) => !r.open && r.rise !== null);
+  const shrinking = done.length >= 2 && done.every((r, i) => i === 0 || ((r.rise as number) < (done[i - 1].rise as number) && r.drawdown > done[i - 1].drawdown));
+  return (
+    <section id="ciclos" className="card mb-5 p-4">
+      <h2 className="text-base font-semibold text-white">Ciclos do Bitcoin: bull e bear desde o início</h2>
+      <p className="mt-1 text-xs text-muted">Verde = bull (do fundo do ciclo até o topo), vermelho = bear (do topo até o fundo seguinte). Os topos e fundos dos ciclos completos são marcados em retrospecto: o topo é o maior preço entre um halving e o seguinte, e o fundo é o menor preço depois dele. Isso só se sabe depois que acontece. O ciclo atual é <b className="text-white">provisório</b>: só vira bear se o preço já caiu pelo menos 30% do topo e o topo tem mais de 60 dias.</p>
+      <p className="mt-2 text-xs text-white">Hoje ({dBR(c.asOf)}): ciclo atual em <b className={c.status === "bear" ? "text-down" : c.status === "bull" ? "text-up" : "text-muted"}>{c.status === "bear" ? "bear provisório" : c.status === "bull" ? "bull (topo ainda não confirmado)" : "fase indefinida"}</b>{c.drawdown !== null ? ` · preço ${nb(Math.abs(c.drawdown) * 100, 0)}% ${c.drawdown <= 0 ? "abaixo" : "acima"} do maior preço do ciclo` : ""}.</p>
+      <div className="mt-2"><CycleChart dates={dates} price={price} phases={c.phases} halvings={halv} asOf={c.asOf} extendTo={extendTo} /></div>
+
+      <h3 className="mt-4 text-sm font-semibold text-white">Os ciclos medidos</h3>
+      <div className="mt-1 overflow-x-auto">
+        <table className="w-full min-w-[640px] text-xs">
+          <thead><tr><th className={th}>Ciclo</th><th className={th}>Topo</th><th className={th}>Dias do halving ao topo</th><th className={th}>Alta desde o fundo anterior</th><th className={th}>Fundo</th><th className={th}>Dias do topo ao fundo</th><th className={th}>Queda do topo ao fundo</th></tr></thead>
+          <tbody>
+            {c.rows.map((r) => (
+              <tr key={r.n} className="border-t border-line">
+                <td className="px-2 py-1 text-white">{r.halving ? `halving de ${r.halving.slice(0, 4)}` : "antes do 1º halving"}{r.open ? " (atual, provisório)" : ""}</td>
+                <td className="px-2 py-1">{mBR(r.peak)} · {usdP(r.peakPrice)}</td>
+                <td className="px-2 py-1">{r.daysHalvingToPeak === null ? "—" : nb(r.daysHalvingToPeak)}</td>
+                <td className="px-2 py-1 text-up">{r.rise === null ? "—" : `+${nb(r.rise * 100, 0)}%`}</td>
+                <td className="px-2 py-1">{r.trough ? `${mBR(r.trough)} · ${usdP(r.troughPrice as number)}` : <span className="text-muted">ainda não ocorreu ou não confirmado</span>}</td>
+                <td className="px-2 py-1">{r.daysPeakToTrough === null ? "—" : nb(r.daysPeakToTrough)}</td>
+                <td className="px-2 py-1 text-down">{r.open && !r.trough ? `${nb(r.drawdown * 100, 0)}% até hoje` : `${nb(r.drawdown * 100, 0)}%`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {shrinking && <p className="mt-1 text-[11px] text-muted">Repare: nos ciclos completos, a alta de cada ciclo foi menor que a do anterior e a queda do bear também ficou menos profunda. É um padrão de poucos ciclos, não uma lei: pode continuar, parar ou virar.</p>}
+
+      {pr ? (
+        <div className="mt-4 rounded-md border border-line bg-black/30 p-3 text-xs">
+          <p className="font-semibold text-white">Projeção só por tempo (hipótese, não é previsão de preço)</p>
+          <p className="mt-1 text-muted">Repete o tempo dos {pr.basis} ciclos completos desde 2012: o topo veio de {nb(pr.offset.min)} a {nb(pr.offset.max)} dias depois do halving (mediana {nb(pr.offset.median)}) e o bear durou de {nb(pr.bear.min)} a {nb(pr.bear.max)} dias (mediana {nb(pr.bear.median)}). O próximo halving é uma estimativa ({dBR(pr.halving5)}).</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-muted">
+            <li>Topo do ciclo atual: {pr.peak4.confirmed ? <b className="text-white">{dBR(pr.peak4.date)} (já ocorreu, é o maior preço do ciclo)</b> : <><b className="text-white">{dBR(pr.peak4.date)}</b> esperado{pr.peak4.min && pr.peak4.max ? ` (faixa ${dBR(pr.peak4.min)} a ${dBR(pr.peak4.max)})` : ""}</>}.</li>
+            <li>Fundo do bear atual: <b className="text-white">{dBR(pr.trough4.date)}</b> esperado (faixa {dBR(pr.trough4.min)} a {dBR(pr.trough4.max)}){pr.trough4.date <= c.asOf ? ". Esse prazo típico já passou: se o fundo ainda não se confirmou, o relógio dos ciclos anteriores está atrasado neste ciclo, e o próximo bull abaixo só começa depois de hoje" : ""}.</li>
+            <li>Próximo bull: do fundo acima até o topo esperado em <b className="text-white">{dBR(pr.peak5.date)}</b> (faixa {dBR(pr.peak5.min)} a {dBR(pr.peak5.max)}), e o bear seguinte até cerca de {dBR(pr.trough5.date)}.</li>
+          </ul>
+          <p className="mt-2 text-muted">Cuidado: são só {pr.basis} ciclos, a faixa é larga e o preço pode não obedecer o relógio. Os efeitos do halving podem diminuir com o tempo, e ETFs e juros mudaram o mercado. Datas que já passaram não são redesenhadas: a projeção só começa depois de hoje. Isto não é recomendação de investimento.</p>
+        </div>
+      ) : <p className="mt-3 text-xs text-muted">Sem ciclos completos suficientes para projetar.</p>}
+    </section>
+  );
+}
+
 function PillarSection({ id, p, intro, color, weight, children, noChart, unavailable }: { id: string; p: PillarOut; intro: string; color: string; weight: number; children?: React.ReactNode; noChart?: boolean; unavailable?: string }) {
   const groups = [...new Set(p.vars.map((v) => v.group))];
   return (
@@ -312,7 +371,7 @@ function PillarSection({ id, p, intro, color, weight, children, noChart, unavail
               <p className="text-xs text-muted">Confiança dos dados: {p.confidence}% do peso das variáveis com dado. Última data: {p.lastDate ? br(p.lastDate) : "—"}.</p>
             </div>
           </div>
-          {!noChart && <div className="mt-3"><FullscreenBox><TrendChart dates={p.chart.dates} price={p.chart.price} lines={[{ id: id, label: p.title, color, values: p.chart.score }]} defaultDays={id === "etf" || id === "crises" ? 0 : 1095} smoothWin={id === "etf" ? 5 : 3} /></FullscreenBox></div>}
+          {!noChart && <div className="mt-3"><TrendChart dates={p.chart.dates} price={p.chart.price} lines={[{ id: id, label: p.title, color, values: p.chart.score }]} defaultDays={id === "etf" || id === "crises" ? 0 : 1095} smoothWin={id === "etf" ? 5 : 3} /></div>}
           <h3 className="mb-1 mt-4 text-sm font-semibold">Variáveis avaliadas</h3>
           <DataGrid mCols={4} template="minmax(0,2fr) minmax(0,0.9fr) minmax(0,0.9fr) minmax(0,0.9fr) minmax(0,0.8fr) minmax(0,0.45fr) minmax(0,2.2fr)"
             cols={[{ label: "Variável" }, { label: "Valor atual" }, { label: "Há 7 dias" }, { label: "Há 30 dias" }, { label: "Sinal" }, { label: "Peso" }, { label: "Regra", wide: true }]}
@@ -484,7 +543,7 @@ export default async function TendenciaPage() {
         </div>
         <div className="mt-4">
           <h3 className="mb-1 text-sm font-semibold">Os oito pilares e a síntese desde o início do Bitcoin</h3>
-          <FullscreenBox><TrendChart dates={f.dates} price={f.price} defaultDays={0} smoothWin={7} thin corrWinner lines={[
+          <TrendChart dates={f.dates} price={f.price} defaultDays={0} smoothWin={7} thin corrWinner phases={(d.cycles?.phases ?? []).filter((x) => !x.projected)} lines={[
             { id: "total", label: "Bitcoin Intelligence", color: "#f8fafc", values: f.series.total, width: 2.6 },
             { id: "chain", label: "On-chain", color: "#38bdf8", values: f.series.chain, width: 1.6 },
             { id: "ta", label: "Análise técnica", color: "#a78bfa", values: f.series.ta },
@@ -494,7 +553,7 @@ export default async function TendenciaPage() {
             { id: "macro", label: "Macro", color: "#14b8a6", values: f.series.macro },
             { id: "quantum", label: "Pós-quântico", color: "#a3e635", values: f.series.quantum },
             { id: "crises", label: "Crises e bolhas", color: "#f87171", values: f.series.crises },
-          ]} /></FullscreenBox>
+          ]} />
           <p className="mt-2 text-[11px] text-muted">Histórico completo ({f.dates.length ? br(f.dates[0]) : "—"} em diante; antes de 2018 o gráfico mostra um ponto a cada 3 dias). Cada pilar começa quando seus dados começam (ETFs: {first.length ? br(first[0]) : "—"}, início dos fundos spot nos EUA); em cada data a síntese usa só os pilares que já têm dado, com os pesos redistribuídos, e só aparece quando eles somam pelo menos 50% do peso. Por isso o começo da linha branca depende de quando os pilares passam a existir. "Maior correlação com o preço" é o pilar cuja nota mais acompanha o preço do BTC (correlação de Pearson, nível) dentro do período escolhido; é descritivo e não prova causalidade. Faixas: 0–20 baixa forte · 20–40 baixa · 40–60 neutra · 60–80 alta · 80–100 alta forte.</p>
         </div>
       </section>
@@ -524,6 +583,7 @@ export default async function TendenciaPage() {
         {d.crisesExtra && <CrisesNote x={d.crisesExtra} score={d.pillars.crises.available ? d.pillars.crises.score : null} />}
       </PillarSection>
 
+      {d.cycles && Array.isArray(d.cycles.phases) && d.cycles.phases.length > 0 && <CyclesPanel c={d.cycles} dates={f.dates} price={f.price} />}
       {d.validation && Array.isArray(d.validation.signals) && <ValidationPanel v={d.validation} />}
 
       <details className="card mb-5 p-4 text-xs text-muted">

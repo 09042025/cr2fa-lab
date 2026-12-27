@@ -17,7 +17,7 @@ function ema(v: (number | null)[], win: number): (number | null)[] {
 }
 
 /** Gráfico de notas de 0 a 100 (50 = neutro), fundo preto, com zoom, arrastar, tela cheia e o preço do Bitcoin (log) em amarelo. */
-export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, smoothWin = 5, thin = false, live = false, corrWinner = false }: { dates: string[]; lines: TLine[]; price?: (number | null)[]; defaultDays?: number; smoothWin?: number; thin?: boolean; live?: boolean; corrWinner?: boolean }) {
+export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, smoothWin = 5, thin = false, live = false, corrWinner = false, phases }: { dates: string[]; lines: TLine[]; price?: (number | null)[]; defaultDays?: number; smoothWin?: number; thin?: boolean; live?: boolean; corrWinner?: boolean; phases?: { kind: "bull" | "bear"; from: string; to: string; provisional?: boolean }[] }) {
   const N = dates.length;
   const startFor = (days: number) => {
     if (!days || !N) return 0;
@@ -145,6 +145,13 @@ export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, s
         <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className={`select-none bg-black ${full ? "absolute inset-0 h-full w-full" : "w-full"}`} style={{ touchAction: "none", cursor: "crosshair", WebkitUserSelect: "none", WebkitTouchCallout: "none" } as React.CSSProperties} role="img" aria-label="Gráfico das notas de tendência de 0 a 100"
           onPointerDown={onPD} onPointerMove={onPM} onPointerUp={onPU} onPointerLeave={(e) => { if (e.pointerType === "touch") return; drag.current = null; setHover(null); }} onWheel={onWheel} onTouchStart={onTS} onTouchMove={onTM} onTouchEnd={onTE} onDoubleClick={() => setPeriod(0)}>
           <rect x="0" y="0" width={W} height={H} fill="#000" />
+          {(phases ?? []).map((ph, k) => {
+            let i0 = dates.findIndex((d) => d >= ph.from); if (i0 < 0) return null;
+            let i1 = N - 1; for (let i = N - 1; i >= 0; i--) if (dates[i] <= ph.to) { i1 = i; break; }
+            if (i1 < a || i0 > b || i1 <= i0) return null;
+            const xa = x(Math.max(i0, a)), xb = x(Math.min(i1, b));
+            return <rect key={`ph${k}`} x={xa} y={T} width={Math.max(0, xb - xa)} height={H - T - B} fill={ph.kind === "bull" ? "rgba(34,197,94,0.16)" : "rgba(239,68,68,0.16)"} />;
+          })}
           {BANDS.map(([lo, hi, c]) => <rect key={lo} x={L} y={y(hi)} width={W - L - R} height={y(lo) - y(hi)} fill={c} />)}
           {ticks.map((t) => <g key={t}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke={t === 50 ? "rgba(248,250,252,0.4)" : "rgba(148,163,184,0.15)"} strokeDasharray={t === 50 ? "4 3" : undefined} /><text x={L - 4} y={y(t) + 3} textAnchor="end" fontSize="9" fill="#94a3b8">{t}</text></g>)}
           {xt.map((i, k) => <text key={`${i}-${k}`} x={x(i)} y={H - 6} textAnchor={k === 0 ? "start" : k === xt.length - 1 ? "end" : "middle"} fontSize="9" fill="#94a3b8">{tick(i)}</text>)}
@@ -160,6 +167,7 @@ export function TrendChart({ dates, lines: rawLines, price, defaultDays = 365, s
             <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: l.color }} />{l.label}
           </button>
         ))}
+        {phases && phases.length > 0 && <span><span className="mr-1 inline-block h-2 w-3 rounded-sm" style={{ background: "rgba(34,197,94,0.5)" }} />bull <span className="mx-1 inline-block h-2 w-3 rounded-sm" style={{ background: "rgba(239,68,68,0.5)" }} />bear (fases em retrospecto; o ciclo atual é provisório)</span>}
         <span className="text-muted">Arraste para mover · roda do mouse ou pinça para zoom · duplo clique volta ao início</span>
       </div>
     </div>
