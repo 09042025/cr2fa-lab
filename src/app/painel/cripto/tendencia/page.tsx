@@ -71,10 +71,10 @@ function CrisesNote({ x, score }: { x: CrisesOut; score: number | null }) {
           <p className="mt-1">Descontada a inflação (BIS). Alta acima de ~10% ao ano sugere boom; queda forte já é estresse. A barra mostra a intensidade; o sinal está no número.</p>
         </div>
       )}
-      {x.money.length > 0 && (
+      {(x.money?.length ?? 0) > 0 && (
         <div>
           <h3 className="mb-1 text-sm font-semibold text-white">Emissão de moeda: variação em 12 meses (%)</h3>
-          <Bars rows={x.money.map((m) => ({ label: `${m.label} (${br(m.date).slice(3)})`, value: Math.abs(m.value), text: pp(m.value), hot: Math.abs(m.value) >= 20 }))} max={Math.max(20, ...x.money.map((m) => Math.abs(m.value))) * 1.1} />
+          <Bars rows={(x.money ?? []).map((m) => ({ label: `${m.label} (${br(m.date).slice(3)})`, value: Math.abs(m.value), text: pp(m.value), hot: Math.abs(m.value) >= 20 }))} max={Math.max(20, ...(x.money ?? []).map((m) => Math.abs(m.value))) * 1.1} />
           <p className="mt-1">Base monetária = papel-moeda mais reservas dos bancos no banco central. Expansão muito rápida (a "impressão de dinheiro") alimenta inflação e bolhas de ativos; contração forte aperta a liquidez. No Brasil a moeda cresce naturalmente mais por causa da inflação. A barra mostra a intensidade; o sinal está no número.</p>
         </div>
       )}
